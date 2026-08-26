@@ -83,15 +83,15 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({
     const top10Profiles = rankings.slice(0, 10);
     const top20Profiles = rankings.slice(0, 20);
 
-    // Min bid in top 10 (or base 500 if less than 10 participants)
+    // Min bid in top 10 (base 100 DOP if starting / less than 10 participants)
     const top10Cutoff = top10Profiles.length >= 10 
-      ? top10Profiles[top10Profiles.length - 1].current_bid_dop + 100 
-      : 500;
+      ? top10Profiles[top10Profiles.length - 1].current_bid_dop + 50 
+      : 100;
 
-    // Min bid in top 20 (or base 300 if less than 20 participants)
+    // Min bid in top 20 (base 50 DOP if starting / less than 20 participants)
     const top20Cutoff = top20Profiles.length >= 20 
-      ? top20Profiles[top20Profiles.length - 1].current_bid_dop + 100 
-      : 300;
+      ? top20Profiles[top20Profiles.length - 1].current_bid_dop + 25 
+      : 50;
 
     return {
       top10Cutoff,
@@ -394,10 +394,10 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({
           <p className="text-slate-400 text-xs mt-1">Sé el primero en reclamar la corona de visibilidad.</p>
           <button
             onClick={() => onOpenBidModal()}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 transition-all"
+            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 hover:from-emerald-300 hover:to-emerald-400 px-6 py-3 text-sm font-black text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.35)] hover:scale-105 transition-all cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            <span>Pujar y ser el #1 con RD$ 500</span>
+            <span>Pujar y ser el #1 con RD$ 100</span>
           </button>
         </div>
       )}
@@ -599,7 +599,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({
                 🔥 ¿Quieres asegurar tu puesto en el TOP 10 / TOP 20?
               </div>
               <p className="text-xs text-slate-300">
-                Puja mínima para el #1 actual: <span className="font-mono font-bold text-amber-400">{formatDOP(topLeader.current_bid_dop + 100)} DOP</span> • Entrar al TOP 10: <span className="font-mono font-bold text-emerald-400">{formatDOP(top10Cutoff)} DOP</span>
+                Puja para el #1: <span className="font-mono font-bold text-amber-400">{formatDOP(topLeader.current_bid_dop + 50)} DOP</span> • Entrar al TOP 10: <span className="font-mono font-bold text-emerald-400">{formatDOP(top10Cutoff)} DOP</span> • Entrar al TOP 20: <span className="font-mono font-bold text-blue-300">{formatDOP(top20Cutoff)} DOP</span>
               </p>
             </div>
           </div>

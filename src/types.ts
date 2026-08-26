@@ -1,4 +1,16 @@
-export type CategoryId = 'all' | 'politicos' | 'comida' | 'influencers' | 'negocios';
+export type CategoryId = 
+  | 'all' 
+  | 'comida' 
+  | 'empresas' 
+  | 'influencers' 
+  | 'rifas' 
+  | 'dealers' 
+  | 'musica' 
+  | 'inmobiliaria' 
+  | 'belleza' 
+  | 'servicios' 
+  | 'politicos' 
+  | 'negocios';
 
 export interface Category {
   id: CategoryId;

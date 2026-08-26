@@ -164,8 +164,8 @@ export const api = {
     // Assign position
     filtered = filtered.map((p, idx) => ({ ...p, position: idx + 1 }));
 
-    const highestBid = filtered.length > 0 ? filtered[0].current_bid_dop : 500;
-    const minNextBid = highestBid > 0 ? highestBid + 100 : 500;
+    const highestBid = filtered.length > 0 ? (filtered[0].current_bid_dop || 0) : 0;
+    const minNextBid = highestBid > 0 ? highestBid + 50 : 100;
 
     return {
       success: true,

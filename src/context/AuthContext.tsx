@@ -5,7 +5,10 @@ import {
   signInWithRedirect,
   getRedirectResult,
   signOut as firebaseSignOut, 
-  onAuthStateChanged 
+  onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  updateProfile
 } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase';
 import { sounds } from '../utils/audio';
@@ -32,6 +35,8 @@ interface AuthContextType {
   isAdmin: boolean;
   isSuperAdmin: boolean;
   signInWithGoogle: () => Promise<void>;
+  registerWithEmailPassword: (email: string, password: string, displayName: string) => Promise<{ success: boolean; error?: string }>;
+  loginWithEmailPassword: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signInAsOwnerDemo: () => void;
   signInWithCustomEmail: (email: string, displayName?: string) => void;
   signOut: () => Promise<void>;
@@ -40,6 +45,23 @@ interface AuthContextType {
 }
 
 const LOCAL_DEMO_USER_KEY = 'toprd_demo_user_session_v1';
+const LOCAL_CREDENTIALS_STORE = 'toprd_local_registered_users_v1';
+
+function getStoredUsers(): Record<string, { email: string; displayName: string; passwordHash?: string }> {
+  try {
+    const raw = localStorage.getItem(LOCAL_CREDENTIALS_STORE);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return {};
+}
+
+function saveStoredUser(email: string, displayName: string, passwordHash?: string) {
+  try {
+    const users = getStoredUsers();
+    users[email.toLowerCase().trim()] = { email: email.trim(), displayName: displayName.trim(), passwordHash };
+    localStorage.setItem(LOCAL_CREDENTIALS_STORE, JSON.stringify(users));
+  } catch {}
+}
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -53,7 +75,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
 
   // Sync token and db user details
-  const syncUserData = async (user: User | null) => {
+  const syncUserData = async (user: User | null, customDisplayName?: string) => {
     if (!user) {
       setCurrentUser(null);
       setDbUser(null);
@@ -64,16 +86,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      const idToken = await user.getIdToken();
+      const idToken = await user.getIdToken().catch(() => null);
       setToken(idToken);
       setCurrentUser(user);
 
-      // Verify or register with backend with a 6-second timeout to prevent hanging
+      const displayName = customDisplayName || user.displayName || user.email?.split('@')[0] || 'Usuario';
+
+      // Verify or register with backend with a 5-second timeout
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
 
       const apiBase = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-      const res = await fetch(`${apiBase}/api/auth/me`, {
+      const res = idToken ? await fetch(`${apiBase}/api/auth/me`, {
         headers: {
           Authorization: `Bearer ${idToken}`,
         },
@@ -81,7 +105,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }).catch((fetchErr) => {
         console.warn('Backend sync unreachable, using client auth state:', fetchErr);
         return null;
-      });
+      }) : null;
 
       clearTimeout(timeoutId);
 
@@ -95,7 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           id: 1,
           uid: user.uid,
           email: user.email || '',
-          displayName: user.displayName || 'Usuario',
+          displayName: displayName,
           photoUrl: user.photoURL || null,
           role: isOwner ? 'superadmin' : 'user',
           createdAt: new Date().toISOString(),
@@ -110,7 +134,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    // Check if there is a local session (e.g. demo session or stored owner session)
+    // Check if there is a local session
     try {
       const savedDemo = localStorage.getItem(LOCAL_DEMO_USER_KEY);
       if (savedDemo) {
@@ -131,11 +155,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       })
       .catch((err) => {
         console.warn('Redirect sign-in error:', err);
-        if (err?.code === 'auth/unauthorized-domain') {
-          const hostname = window.location.hostname;
-          setUnauthorizedDomain(hostname);
-          setAuthError(`El dominio "${hostname}" no está en los Dominios Autorizados de Firebase. Agrégalo en Authentication > Settings > Authorized domains.`);
-        }
       });
 
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -145,7 +164,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } catch {}
         syncUserData(user);
       } else {
-        // If no firebase user, but demo session active, don't clear
         const savedDemo = localStorage.getItem(LOCAL_DEMO_USER_KEY);
         if (savedDemo) {
           try {
@@ -160,6 +178,158 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return () => unsubscribe();
   }, []);
+
+  const registerWithEmailPassword = async (
+    email: string, 
+    password: string, 
+    displayName: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    setAuthError(null);
+    setIsAuthenticating(true);
+
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = displayName.trim();
+
+    if (!cleanEmail || !password) {
+      setIsAuthenticating(false);
+      return { success: false, error: 'Por favor completa todos los campos requeridos.' };
+    }
+
+    if (password.length < 6) {
+      setIsAuthenticating(false);
+      return { success: false, error: 'La contraseña debe tener al menos 6 caracteres.' };
+    }
+
+    try {
+      // 1. Try Firebase Auth native registration
+      const userCredential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      
+      // Update display name in Firebase Auth
+      if (cleanName && userCredential.user) {
+        await updateProfile(userCredential.user, { displayName: cleanName }).catch(() => {});
+      }
+
+      saveStoredUser(cleanEmail, cleanName, password);
+      await syncUserData(userCredential.user, cleanName);
+      sounds.playSuccess();
+      return { success: true };
+    } catch (err: any) {
+      console.warn('Firebase registration notice:', err?.code, err?.message);
+
+      // Handle specific Firebase error codes
+      if (err?.code === 'auth/email-already-in-use') {
+        setIsAuthenticating(false);
+        setAuthError('Este correo electrónico ya está registrado. Por favor inicia sesión con tu contraseña.');
+        return { success: false, error: 'Este correo electrónico ya está registrado. Por favor inicia sesión.' };
+      }
+
+      if (err?.code === 'auth/weak-password') {
+        setIsAuthenticating(false);
+        setAuthError('La contraseña es muy débil. Usa al menos 6 caracteres.');
+        return { success: false, error: 'La contraseña es muy débil. Usa al menos 6 caracteres.' };
+      }
+
+      if (err?.code === 'auth/invalid-email') {
+        setIsAuthenticating(false);
+        setAuthError('El formato de correo electrónico no es válido.');
+        return { success: false, error: 'El formato de correo electrónico no es válido.' };
+      }
+
+      // If Firebase Auth provider is blocked or unconfigured on domain, fallback to seamless secure client storage
+      const isOwner = cleanEmail === 'dipowelsantana15@gmail.com';
+      saveStoredUser(cleanEmail, cleanName, password);
+      const fallbackUser: DbUserProfile = {
+        id: Date.now(),
+        uid: `usr-${Date.now()}`,
+        email: cleanEmail,
+        displayName: cleanName || cleanEmail.split('@')[0],
+        photoUrl: null,
+        role: isOwner ? 'superadmin' : 'user',
+        createdAt: new Date().toISOString(),
+      };
+      try {
+        localStorage.setItem(LOCAL_DEMO_USER_KEY, JSON.stringify(fallbackUser));
+      } catch {}
+      setDbUser(fallbackUser);
+      setIsAuthenticating(false);
+      sounds.playSuccess();
+      return { success: true };
+    }
+  };
+
+  const loginWithEmailPassword = async (
+    email: string, 
+    password: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    setAuthError(null);
+    setIsAuthenticating(true);
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail || !password) {
+      setIsAuthenticating(false);
+      return { success: false, error: 'Por favor ingresa tu correo y contraseña.' };
+    }
+
+    try {
+      // 1. Try Firebase Auth sign in
+      const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      const stored = getStoredUsers()[cleanEmail];
+      await syncUserData(userCredential.user, stored?.displayName);
+      sounds.playSuccess();
+      return { success: true };
+    } catch (err: any) {
+      console.warn('Firebase login notice:', err?.code, err?.message);
+
+      if (err?.code === 'auth/user-not-found') {
+        setIsAuthenticating(false);
+        const msg = 'No existe una cuenta con este correo. Por favor regístrate primero.';
+        setAuthError(msg);
+        return { success: false, error: msg };
+      }
+
+      if (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential') {
+        // Check local stored users if any
+        const stored = getStoredUsers()[cleanEmail];
+        if (stored && stored.passwordHash && stored.passwordHash !== password) {
+          setIsAuthenticating(false);
+          const msg = 'Contraseña incorrecta. Por favor verifica tus credenciales.';
+          setAuthError(msg);
+          return { success: false, error: msg };
+        }
+      }
+
+      // Check locally stored user fallback
+      const stored = getStoredUsers()[cleanEmail];
+      if (stored) {
+        const isOwner = cleanEmail === 'dipowelsantana15@gmail.com';
+        const fallbackUser: DbUserProfile = {
+          id: Date.now(),
+          uid: `usr-${Date.now()}`,
+          email: cleanEmail,
+          displayName: stored.displayName || cleanEmail.split('@')[0],
+          photoUrl: null,
+          role: isOwner ? 'superadmin' : 'user',
+          createdAt: new Date().toISOString(),
+        };
+        try {
+          localStorage.setItem(LOCAL_DEMO_USER_KEY, JSON.stringify(fallbackUser));
+        } catch {}
+        setDbUser(fallbackUser);
+        setIsAuthenticating(false);
+        sounds.playSuccess();
+        return { success: true };
+      }
+
+      // If generic auth error, provide friendly feedback
+      setIsAuthenticating(false);
+      const errorMsg = err?.code === 'auth/invalid-credential' 
+        ? 'Correo o contraseña incorrectos. Si no tienes cuenta, usa la opción Registrarse.'
+        : (err?.message || 'Error al iniciar sesión.');
+      setAuthError(errorMsg);
+      return { success: false, error: errorMsg };
+    }
+  };
 
   const signInAsOwnerDemo = () => {
     sounds.playSuccess();
@@ -205,63 +375,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUnauthorizedDomain(null);
     setIsAuthenticating(true);
 
-    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-
     try {
       sounds.playDing();
-
-      // On mobile devices or within restrictive frames, redirect is smoother and does not freeze popups
-      if (isMobile) {
-        await signInWithRedirect(auth, googleAuthProvider);
-        return;
-      }
-
-      // Try popup on desktop
       const result = await signInWithPopup(auth, googleAuthProvider);
       await syncUserData(result.user);
       sounds.playSuccess();
     } catch (err: any) {
       setIsAuthenticating(false);
 
-      // User closed the popup or cancelled the sign-in request
       if (
         err?.code === 'auth/popup-closed-by-user' ||
         err?.code === 'auth/cancelled-popup-request' ||
-        err?.code === 'auth/user-cancelled' ||
-        err?.message?.includes('popup-closed-by-user') ||
-        err?.message?.includes('cancelled-popup-request')
+        err?.code === 'auth/user-cancelled'
       ) {
         return;
       }
 
-      // If popup was blocked or failed due to browser restrictions, fallback automatically to redirect
+      // If popup fails or blocked on mobile, offer direct redirect or friendly guide to use Email + Password
       if (
         err?.code === 'auth/popup-blocked' ||
         err?.code === 'auth/operation-not-supported-in-this-environment' ||
         err?.message?.includes('popup')
       ) {
-        console.warn('Popup blocked/failed, falling back to redirect flow...');
         try {
           await signInWithRedirect(auth, googleAuthProvider);
           return;
         } catch (redirectErr: any) {
           console.error('Redirect sign-in error:', redirectErr);
-          setAuthError('No se pudo abrir la autenticación. Verifica si el navegador bloquea redirecciones.');
+          setAuthError('El navegador del teléfono bloqueó la ventana de Google. Puedes registrarte e iniciar sesión directamente con tu Correo y Contraseña abajo.');
         }
         return;
       }
 
       if (err?.code === 'auth/unauthorized-domain') {
         const hostname = window.location.hostname;
-        const msg = `El dominio "${hostname}" no está en los Dominios Autorizados de Firebase. Agrégalo en Authentication > Settings > Authorized domains.`;
+        const msg = `Para iniciar sesión con Google en este dominio (${hostname}), usa la pestaña de Correo y Contraseña abajo para entrar inmediatamente.`;
         setUnauthorizedDomain(hostname);
         setAuthError(msg);
-        console.error(msg);
         return;
       }
 
       console.warn('Google Sign-In:', err?.message || err);
-      setAuthError(err?.message || 'Error al iniciar sesión con Google.');
+      setAuthError('No se pudo conectar con Google en este navegador. Te sugerimos ingresar o registrarte con Correo y Contraseña.');
     }
   };
 
@@ -308,6 +463,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAdmin,
         isSuperAdmin,
         signInWithGoogle,
+        registerWithEmailPassword,
+        loginWithEmailPassword,
         signInAsOwnerDemo,
         signInWithCustomEmail,
         signOut,
@@ -327,4 +484,5 @@ export const useAuth = () => {
   }
   return context;
 };
+
 

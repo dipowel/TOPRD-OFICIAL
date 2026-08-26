@@ -33,34 +33,54 @@ const USD_EXCHANGE_RATE = 59.5; // 1 USD = 59.50 DOP
 // Dominican curated presets for profile avatars
 const DOMINICAN_IMAGE_PRESETS: { label: string; url: string; category: CategoryId }[] = [
   {
+    label: '🚙 Rifa de Jeepeta / Premio',
+    url: 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=600&auto=format&fit=crop&q=80',
+    category: 'rifas'
+  },
+  {
+    label: '🏢 Empresa / Marca Líder',
+    url: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=600&auto=format&fit=crop&q=80',
+    category: 'empresas'
+  },
+  {
+    label: '🚗 Dealer de Vehículos & Autos',
+    url: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&auto=format&fit=crop&q=80',
+    category: 'dealers'
+  },
+  {
     label: '🍗 Pica Pollo / Comida Criolla',
     url: 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?w=600&auto=format&fit=crop&q=80',
     category: 'comida'
   },
   {
-    label: '🍔 Hamburguesas & Fast Food',
-    url: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&auto=format&fit=crop&q=80',
-    category: 'comida'
-  },
-  {
-    label: '🎙️ Podcast / Medios Urbanos',
+    label: '🎙️ Podcast / Influencer Urbano',
     url: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=600&auto=format&fit=crop&q=80',
     category: 'influencers'
   },
   {
-    label: '🇩🇴 Candidatura / Figura Pública',
+    label: '🎤 Artista / DJ / Concierto',
+    url: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&auto=format&fit=crop&q=80',
+    category: 'musica'
+  },
+  {
+    label: '🏠 Inmobiliaria / Villa Turística',
+    url: 'https://images.unsplash.com/photo-1613977257363-707ba9348227?w=600&auto=format&fit=crop&q=80',
+    category: 'inmobiliaria'
+  },
+  {
+    label: '💈 Barber Shop / Salón VIP',
+    url: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=600&auto=format&fit=crop&q=80',
+    category: 'belleza'
+  },
+  {
+    label: '⚡ Servicios Profesionales',
+    url: 'https://images.unsplash.com/photo-1450133064473-71024230f91b?w=600&auto=format&fit=crop&q=80',
+    category: 'servicios'
+  },
+  {
+    label: '🇩🇴 Políticos 2028 / Figura',
     url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&auto=format&fit=crop&q=80',
     category: 'politicos'
-  },
-  {
-    label: '🏢 Empresa / Negocio Local',
-    url: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=600&auto=format&fit=crop&q=80',
-    category: 'negocios'
-  },
-  {
-    label: '☕ Café & Repostería',
-    url: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=600&auto=format&fit=crop&q=80',
-    category: 'comida'
   }
 ];
 
@@ -161,12 +181,14 @@ export const BidModal: React.FC<BidModalProps> = ({
   const [website, setWebsite] = useState('');
   const [location, setLocation] = useState('Santo Domingo');
 
-  // Amount & Calculations
+  // Amount & Calculations (Start from 50 DOP for TOP 20, 100 DOP for TOP 10)
   const calculatedMinBid = Math.max(
-    (targetProfile ? targetProfile.current_bid_dop : currentTopBidDop) + 50,
-    300
+    (targetProfile ? targetProfile.current_bid_dop : currentTopBidDop) > 0 
+      ? (targetProfile ? targetProfile.current_bid_dop : currentTopBidDop) + 25 
+      : 50,
+    50
   );
-  const [amountDop, setAmountDop] = useState<number>(calculatedMinBid);
+  const [amountDop, setAmountDop] = useState<number>(100);
 
   // Payment Method Selection ('bank_transfer' | 'paypal')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('bank_transfer');
@@ -818,11 +840,74 @@ export const BidModal: React.FC<BidModalProps> = ({
                       <input
                         type="number"
                         min={calculatedMinBid}
-                        step={100}
+                        step={25}
                         value={amountDop}
                         onChange={(e) => setAmountDop(Number(e.target.value))}
                         className="w-full rounded-xl border border-amber-400/40 bg-[#070c18] pl-14 pr-4 py-2.5 font-mono text-xl font-black text-amber-300 focus:border-amber-400 focus:outline-none"
                       />
+                    </div>
+
+                    {/* Quick Preset Buttons (Engaging entry starting at 50/100 DOP) */}
+                    <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sounds.playDing();
+                          setAmountDop(Math.max(50, calculatedMinBid));
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                          amountDop === 50
+                            ? 'bg-blue-500 text-white border-blue-400 shadow-sm'
+                            : 'bg-blue-950/40 text-blue-300 border-blue-500/30 hover:bg-blue-900/50'
+                        }`}
+                      >
+                        ⚡ RD$ 50 (TOP 20)
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sounds.playDing();
+                          setAmountDop(Math.max(100, calculatedMinBid));
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                          amountDop === 100
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black shadow-sm'
+                            : 'bg-emerald-950/40 text-emerald-300 border-emerald-500/30 hover:bg-emerald-900/50'
+                        }`}
+                      >
+                        🔥 RD$ 100 (TOP 10)
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sounds.playDing();
+                          setAmountDop(Math.max(250, calculatedMinBid));
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                          amountDop === 250
+                            ? 'bg-amber-500 text-slate-950 border-amber-400 font-black shadow-sm'
+                            : 'bg-amber-950/40 text-amber-300 border-amber-500/30 hover:bg-amber-900/50'
+                        }`}
+                      >
+                        ⭐ RD$ 250
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sounds.playDing();
+                          setAmountDop(Math.max(500, calculatedMinBid));
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                          amountDop === 500
+                            ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-300 font-black shadow-sm'
+                            : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                        }`}
+                      >
+                        👑 RD$ 500
+                      </button>
                     </div>
                   </div>
 
@@ -832,7 +917,7 @@ export const BidModal: React.FC<BidModalProps> = ({
                       ${usdEquivalent} USD
                     </div>
                     <div className="text-[11px] text-emerald-400 font-semibold">
-                      ✓ Supera la puja actual por RD${amountDop - (targetProfile?.current_bid_dop || currentTopBidDop)}
+                      ✓ Supera la puja actual por RD${Math.max(0, amountDop - (targetProfile?.current_bid_dop || currentTopBidDop))}
                     </div>
                   </div>
                 </div>

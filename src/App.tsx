@@ -393,7 +393,7 @@ export default function App() {
                   rankings={currentRankings}
                   activeCategory={activeCategory}
                   roundConfig={roundConfig}
-                  minNextBid={rankingsData?.minNextBid || 5100}
+                  minNextBid={rankingsData?.minNextBid || 100}
                   onOpenBidModal={handleOpenBidModal}
                   onSelectProfile={(p) => setSelectedProfileForView(p)}
                   onShareProfile={handleShareProfile}
@@ -442,7 +442,8 @@ export default function App() {
               onOpenBidModal={() => handleOpenBidModal()}
               onOpenAdminPanel={() => navigateTo('/admin')}
               onOpenHowItWorks={() => setIsHowItWorksOpen(true)}
-              myBidsCount={2}
+              onOpenAuthModal={() => setIsAuthModalOpen(true)}
+              myBidsCount={userBidsCount}
             />
           )}
 
@@ -463,7 +464,7 @@ export default function App() {
           onClose={() => setIsBidModalOpen(false)}
           initialCategory={activeCategory}
           targetProfile={targetProfileForBid}
-          currentTopBidDop={rankingsData?.highestBid || 5000}
+          currentTopBidDop={rankingsData?.highestBid ?? 0}
           allProfiles={allProfiles}
           onBidPlacedSuccessfully={handleBidPlaced}
         />

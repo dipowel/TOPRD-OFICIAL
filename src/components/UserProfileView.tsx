@@ -21,6 +21,7 @@ interface UserProfileViewProps {
   onOpenBidModal: () => void;
   onOpenAdminPanel: () => void;
   onOpenHowItWorks: () => void;
+  onOpenAuthModal?: () => void;
   myBidsCount: number;
 }
 
@@ -28,9 +29,10 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   onOpenBidModal,
   onOpenAdminPanel,
   onOpenHowItWorks,
+  onOpenAuthModal,
   myBidsCount,
 }) => {
-  const { currentUser, dbUser, isAdmin, isSuperAdmin, signInWithGoogle, signInAsOwnerDemo, signOut } = useAuth();
+  const { currentUser, dbUser, isAdmin, isSuperAdmin, signInWithGoogle, signOut } = useAuth();
   const effectiveUser = currentUser ? {
     displayName: currentUser.displayName,
     email: currentUser.email,
@@ -99,6 +101,16 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                 </span>
               </div>
             </div>
+
+            <div className="pt-2">
+              <button
+                onClick={signOut}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-300 px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Cerrar Sesión</span>
+              </button>
+            </div>
           </>
         ) : (
           <div className="py-4 space-y-4">
@@ -106,27 +118,18 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
               <Crown className="h-8 w-8" />
             </div>
             <div>
-              <h2 className="text-lg font-black text-white">Inicia Sesión en TopRD.do</h2>
+              <h2 className="text-lg font-black text-white">Inicia Sesión o Regístrate en TopRD</h2>
               <p className="text-xs text-slate-400 max-w-xs mx-auto mt-1">
-                Conecta tu cuenta para gestionar tus pujas o acceder al panel administrativo con control total.
+                Regístrate con tu nombre comercial, correo y contraseña para gestionar tus marcas y pujar por visibilidad.
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
               <button
-                onClick={signInWithGoogle}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-6 py-3 text-xs shadow-lg transition-transform active:scale-95 cursor-pointer"
+                onClick={() => onOpenAuthModal ? onOpenAuthModal() : signInWithGoogle()}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black px-6 py-3 text-xs shadow-lg transition-transform active:scale-95 cursor-pointer"
               >
                 <LogIn className="h-4 w-4" />
-                <span>Iniciar Sesión con Google</span>
-              </button>
-
-              <button
-                onClick={signInAsOwnerDemo}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold px-4 py-3 text-xs transition-colors cursor-pointer"
-                title="Acceso directo de superadmin para desarrollo o pruebas locales"
-              >
-                <KeyRound className="h-4 w-4" />
-                <span>Acceder como Propietario</span>
+                <span>Registrarse o Iniciar Sesión</span>
               </button>
             </div>
           </div>
