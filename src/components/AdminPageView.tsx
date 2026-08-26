@@ -412,26 +412,25 @@ export const AdminPageView: React.FC<AdminPageViewProps> = ({ onBackToApp }) => 
 
           <button
             onClick={async () => {
-              if (!confirm('¿Deseas restablecer y cargar las 4 pujas iniciales en la categoría Todo RD?')) return;
+              if (!confirm('⚠️ ¿Estás seguro de que deseas eliminar todas las publicaciones de prueba y pujas para empezar completamente desde 0?')) return;
               try {
                 setLoading(true);
-                const res = await fetch('/api/admin/seed', { method: 'POST' });
-                const data = await res.json();
+                const res = await api.resetRankingsToZero();
                 sounds.playSuccess();
-                setActionMessage(data.message || 'Seed ejecutado exitosamente.');
+                setActionMessage(res.message || 'Sistema reiniciado desde 0 exitosamente.');
                 loadData();
               } catch (err: any) {
-                alert('Error al ejecutar seed: ' + err.message);
+                alert('Error al reiniciar: ' + err.message);
               } finally {
                 setLoading(false);
               }
             }}
             disabled={loading}
             className="flex items-center gap-1.5 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/30 text-amber-300 px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer"
-            title="Poblar ranking con 4 pujas iniciales"
+            title="Eliminar datos de prueba y empezar desde 0"
           >
-            <Database className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Seed 4 Pujas</span>
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Empezar desde 0</span>
           </button>
 
           <button

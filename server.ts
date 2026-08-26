@@ -139,19 +139,16 @@ async function startServer() {
     try {
       const category = (req.query.category as string) || 'all';
 
-      let query = db
-        .select()
-        .from(participantProfiles)
-        .where(sql`${participantProfiles.currentBidDop} > 0`);
-
-      if (category && category !== 'all') {
-        query = db
-          .select()
-          .from(participantProfiles)
-          .where(sql`${participantProfiles.category} = ${category} AND ${participantProfiles.currentBidDop} > 0`);
-      }
-
-      const rawProfiles = await query.orderBy(desc(participantProfiles.currentBidDop));
+      const rawProfiles = category && category !== 'all'
+        ? await db
+            .select()
+            .from(participantProfiles)
+            .where(eq(participantProfiles.category, category))
+            .orderBy(desc(participantProfiles.currentBidDop), desc(participantProfiles.createdAt))
+        : await db
+            .select()
+            .from(participantProfiles)
+            .orderBy(desc(participantProfiles.currentBidDop), desc(participantProfiles.createdAt));
 
       const ranked = rawProfiles.map((p, idx) => ({
         id: p.id,
@@ -167,15 +164,15 @@ async function startServer() {
         rating: Number(p.rating) || 5.0,
         reviews_count: p.reviewsCount || 0,
         is_verified: p.isVerified,
-        current_bid_dop: p.currentBidDop,
+        current_bid_dop: p.currentBidDop || 0,
         user_id: p.userId,
         created_at: p.createdAt ? p.createdAt.toISOString() : new Date().toISOString(),
         position: idx + 1,
       }));
 
       // Get highest bid
-      const highestBid = ranked.length > 0 ? ranked[0].current_bid_dop : 5000;
-      const minNextBid = highestBid + 100;
+      const highestBid = ranked.length > 0 ? (ranked[0].current_bid_dop || 0) : 0;
+      const minNextBid = highestBid > 0 ? highestBid + 100 : 100;
 
       // Auto-check and rotate auction round if expired
       const { currentRound: activeRound } = await checkAndRotateAuctionRound();
@@ -359,10 +356,8 @@ async function startServer() {
           .where(eq(participantProfiles.id, targetProfile.id));
       }
 
-      const isPayPalCompleted = payment_method === 'paypal' && (req.body.paypal_status === 'COMPLETED' || req.body.is_completed === true);
-      const isCardInstant = payment_method === 'card';
-      const isVerified = isPayPalCompleted || isCardInstant;
-      const bidStatus = isVerified ? 'verified' : 'pending';
+      // All bids require Superadmin manual verification and bank proof audit
+      const bidStatus = 'pending';
       const bidId = `bid-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
       const [newBid] = await db
@@ -375,40 +370,49 @@ async function startServer() {
           category: targetProfile.category,
           status: bidStatus,
           paymentMethod: payment_method || 'bank_transfer',
-          bankName: payment_method === 'paypal' ? 'PayPal Gateway' : (bank_name || 'Banreservas'),
-          transactionReference: req.body.paypal_order_id || reference_number || (isVerified ? `AUTH-${Date.now()}` : 'PENDIENTE'),
+          bankName: bank_name || (payment_method === 'paypal' ? 'PayPal Gateway' : 'Banco Dominicano'),
+          transactionReference: reference_number || req.body.paypal_order_id || 'PENDIENTE_AUDITORIA',
           proofFileUrl: receipt_url || '',
-          notes: message || (isPayPalCompleted ? 'Pago instantáneo completado con PayPal' : isCardInstant ? 'Pago instantáneo verificado' : 'Comprobante bancario recibido (Pendiente de verificación).'),
-          verifiedAt: isVerified ? new Date() : null,
-          verifiedBy: isPayPalCompleted ? 'PAYPAL_API' : isCardInstant ? 'CARD_GATEWAY' : null,
+          notes: message || 'Comprobante bancario recibido. Pendiente de verificación por el Administrador.',
+          verifiedAt: null,
+          verifiedBy: null,
         })
         .returning();
 
-      // ONLY update the profile's active ranking bid if payment is verified
-      if (isVerified) {
-        await db
-          .update(participantProfiles)
-          .set({
-            currentBidDop: bidAmount,
-            isVerified: true,
-            description: message || targetProfile.description,
-          })
-          .where(eq(participantProfiles.id, targetProfile.id));
-      }
-
+      // STRICT POLICY: Do NOT update currentBidDop until Superadmin approves in Admin Panel
       res.json({
         success: true,
-        message: isVerified
-          ? '¡Pago confirmado exitosamente! Tu posición ha sido actualizada en el ranking en vivo.'
-          : 'Comprobante de transferencia recibido. La puja quedó en estado pendiente y se publicará en el ranking una vez sea aprobada por el Superadmin.',
+        message: 'Comprobante recibido con éxito. Tu puja ha sido registrada en estado PENDIENTE y será verificada por el Superadmin desde el panel de control antes de publicarse en el ranking.',
         bid: newBid,
         profile: targetProfile,
-        isInstant: isVerified,
+        isInstant: false,
         status: bidStatus,
       });
     } catch (err: any) {
       console.error('Error creating bid in Cloud SQL:', err);
       res.status(500).json({ success: false, error: err.message || 'Error al procesar puja' });
+    }
+  });
+
+  // POST /api/admin/reset-rankings-zero: Admin deletes demo posts and resets bids/profiles to 0 DOP
+  app.post('/api/admin/reset-rankings-zero', requireAdmin, async (req: AuthRequest, res) => {
+    try {
+      // 1. Delete all test bids
+      await db.delete(bids);
+
+      // 2. Delete test demo profiles
+      await db.delete(participantProfiles);
+
+      // 3. Delete past demo winners
+      await db.delete(auctionWinners);
+
+      res.json({
+        success: true,
+        message: 'Todas las publicaciones de prueba y pujas han sido eliminadas. El sistema inicia completamente limpio desde 0.',
+      });
+    } catch (err: any) {
+      console.error('Error resetting to zero:', err);
+      res.status(500).json({ success: false, error: err.message });
     }
   });
 

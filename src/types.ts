@@ -11,7 +11,7 @@ export interface Category {
 
 export type PaymentMethodType = 'bank_transfer' | 'card' | 'paypal';
 export type PaymentStatusType = 'pending' | 'submitted' | 'verified' | 'rejected' | 'refunded';
-export type BidStatusType = 'pending_payment' | 'active' | 'outbid' | 'won_round';
+export type BidStatusType = 'pending' | 'pending_payment' | 'active' | 'verified' | 'outbid' | 'won_round' | 'rejected' | 'archived';
 
 export interface DominicanBankConfig {
   id: string;

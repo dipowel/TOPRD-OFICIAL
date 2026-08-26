@@ -4,16 +4,9 @@ import {
   LogIn, 
   Mail, 
   ShieldCheck, 
-  KeyRound, 
-  AlertTriangle, 
-  Check, 
-  Copy, 
-  Sparkles,
-  ExternalLink,
   Crown
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { sounds } from '../utils/audio';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -23,28 +16,15 @@ interface AuthModalProps {
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const { 
     signInWithGoogle, 
-    signInAsOwnerDemo, 
     signInWithCustomEmail,
-    authError, 
-    unauthorizedDomain,
-    clearAuthError,
-    currentUser,
-    dbUser
+    authError
   } = useAuth();
 
   const [emailInput, setEmailInput] = useState('');
   const [nameInput, setNameInput] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [activeTab, setActiveTab] = useState<'google' | 'email' | 'domains'>('google');
+  const [activeTab, setActiveTab] = useState<'google' | 'email'>('google');
 
   if (!isOpen) return null;
-
-  const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    sounds.playDing();
-    setTimeout(() => setCopied(false), 2500);
-  };
 
   const handleCustomLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,8 +32,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     signInWithCustomEmail(emailInput.trim(), nameInput.trim() || undefined);
     onClose();
   };
-
-  const currentHost = unauthorizedDomain || window.location.hostname;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
@@ -81,7 +59,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         </div>
 
         {/* Tabs */}
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/40 border border-white/10 text-xs font-bold">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-black/40 border border-white/10 text-xs font-bold">
           <button
             onClick={() => setActiveTab('google')}
             className={`py-2 rounded-xl transition-all cursor-pointer ${
@@ -97,14 +75,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             }`}
           >
             Email / Directo
-          </button>
-          <button
-            onClick={() => setActiveTab('domains')}
-            className={`py-2 rounded-xl transition-all cursor-pointer ${
-              activeTab === 'domains' ? 'bg-white/15 text-amber-300 shadow' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Dominios
           </button>
         </div>
 
@@ -142,19 +112,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               </svg>
               <span>Continuar con Google</span>
             </button>
-
-            <div className="pt-2 border-t border-white/10 flex flex-col gap-2">
-              <button
-                onClick={() => {
-                  signInAsOwnerDemo();
-                  onClose();
-                }}
-                className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black py-3 px-4 text-xs shadow-lg transition-all cursor-pointer"
-              >
-                <Crown className="h-4 w-4" />
-                <span>Acceso Directo Propietario (dipowelsantana15@gmail.com)</span>
-              </button>
-            </div>
           </div>
         )}
 
@@ -162,7 +119,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         {activeTab === 'email' && (
           <form onSubmit={handleCustomLogin} className="space-y-4">
             <p className="text-xs text-slate-300 leading-relaxed">
-              Ingresa tu correo para iniciar sesión de inmediato con todos los privilegios asignados:
+              Ingresa tu correo para iniciar sesión en TOP RD:
             </p>
 
             <div className="space-y-3">
@@ -171,7 +128,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                 <input
                   type="email"
                   required
-                  placeholder="ej. dipowelsantana15@gmail.com"
+                  placeholder="tucorreo@ejemplo.com"
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
                   className="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
@@ -182,7 +139,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">Nombre o Marca (Opcional)</label>
                 <input
                   type="text"
-                  placeholder="ej. Dipowel Santana"
+                  placeholder="ej. Mi Negocio RD"
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   className="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
@@ -192,60 +149,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3 px-4 text-xs shadow-lg transition-all cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black py-3 px-4 text-xs shadow-lg transition-all cursor-pointer"
             >
               <LogIn className="h-4 w-4" />
               <span>Entrar al Sistema</span>
             </button>
           </form>
         )}
-
-        {/* Tab 3: Authorized Domains Info */}
-        {activeTab === 'domains' && (
-          <div className="space-y-3 text-xs">
-            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-amber-200 space-y-1.5">
-              <div className="flex items-center gap-2 font-bold text-amber-300">
-                <AlertTriangle className="h-4 w-4" />
-                <span>Dominios Autorizados en Firebase</span>
-              </div>
-              <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                Para que el popup oficial de Google funcione en cualquier hosting (Vercel, Cloud Run o Localhost), agrega estos dominios a tu consola de Firebase:
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between rounded-xl bg-black/40 border border-white/10 p-2.5">
-                <div className="font-mono text-[11px] text-slate-300 truncate mr-2">{currentHost}</div>
-                <button
-                  onClick={() => handleCopy(currentHost)}
-                  className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-white hover:bg-white/20 transition-colors shrink-0 cursor-pointer"
-                >
-                  {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                  <span>{copied ? 'Copiado' : 'Copiar'}</span>
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl bg-black/40 border border-white/10 p-2.5">
-                <div className="font-mono text-[11px] text-slate-300 truncate mr-2">toprd-oficial.vercel.app</div>
-                <button
-                  onClick={() => handleCopy('toprd-oficial.vercel.app')}
-                  className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-white hover:bg-white/20 transition-colors shrink-0 cursor-pointer"
-                >
-                  <Copy className="h-3 w-3" />
-                  <span>Copiar</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="text-[11px] text-slate-400 bg-white/[0.03] p-3 rounded-xl border border-white/5 space-y-1">
-              <p className="font-bold text-slate-300">Ruta en Firebase Console:</p>
-              <p>1. Ve a <span className="text-amber-300 font-mono">Authentication</span></p>
-              <p>2. Haz clic en la pestaña <span className="text-amber-300 font-mono">Settings</span></p>
-              <p>3. Abre <span className="text-amber-300 font-mono">Authorized domains</span> y pega los dominios.</p>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
 };
+

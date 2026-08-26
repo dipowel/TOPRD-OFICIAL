@@ -331,7 +331,9 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({
                   <span>{formatDOP(topLeader.current_bid_dop)} DOP</span>
                 </div>
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-900/80 mt-0.5">
-                  Mantener posición #1 • Pujar para destronar con {formatDOP(topLeader.current_bid_dop + 100)}
+                  {topLeader.current_bid_dop > 0
+                    ? `Mantener posición #1 • Pujar para destronar con ${formatDOP(topLeader.current_bid_dop + 100)} DOP`
+                    : `Subasta Abierta (RD$ 0) • Sé el primero en liderar el #1 con RD$ 100 DOP`}
                 </div>
               </button>
             </div>

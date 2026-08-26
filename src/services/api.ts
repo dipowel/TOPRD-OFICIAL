@@ -37,22 +37,22 @@ export interface CreateBidPayload {
   user_email?: string;
 }
 
-// Local Storage Keys for offline / standalone resilience
-const LOCAL_PROFILES_KEY = 'toprd_local_profiles_v1';
-const LOCAL_BIDS_KEY = 'toprd_local_bids_v1';
-const LOCAL_PAYMENTS_KEY = 'toprd_local_payments_v1';
-const LOCAL_BANKS_KEY = 'toprd_local_banks_v1';
-const LOCAL_ROUND_KEY = 'toprd_local_round_v1';
+// Local Storage Keys for offline / standalone resilience (v3 ensures clean empty state from 0)
+const LOCAL_PROFILES_KEY = 'toprd_local_profiles_v3';
+const LOCAL_BIDS_KEY = 'toprd_local_bids_v3';
+const LOCAL_PAYMENTS_KEY = 'toprd_local_payments_v3';
+const LOCAL_BANKS_KEY = 'toprd_local_banks_v3';
+const LOCAL_ROUND_KEY = 'toprd_local_round_v3';
 
 function getStoredProfiles(): ParticipantProfile[] {
   try {
     const saved = localStorage.getItem(LOCAL_PROFILES_KEY);
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed;
     }
   } catch {}
-  return [...INITIAL_PROFILES];
+  return [];
 }
 
 function saveStoredProfiles(profiles: ParticipantProfile[]) {
@@ -272,15 +272,12 @@ export const api = {
         location: payload.location || 'República Dominicana',
         rating: 5.0,
         reviews_count: 1,
-        is_verified: true,
-        current_bid_dop: payload.amount_dop,
+        is_verified: false,
+        current_bid_dop: 0, // Remains 0 until Superadmin verification
         created_at: new Date().toISOString(),
       };
       profiles.push(targetProfile);
     } else {
-      if (payload.amount_dop > targetProfile.current_bid_dop) {
-        targetProfile.current_bid_dop = payload.amount_dop;
-      }
       if (payload.description) targetProfile.description = payload.description;
       if (payload.image_url) targetProfile.image_url = payload.image_url;
       if (payload.whatsapp) targetProfile.whatsapp = payload.whatsapp;
@@ -303,7 +300,7 @@ export const api = {
       amount_dop: payload.amount_dop,
       category: targetProfile.category,
       message: payload.message || '',
-      status: 'active',
+      status: 'pending',
       created_at: new Date().toISOString(),
       payment_id: paymentId,
     };
@@ -317,13 +314,13 @@ export const api = {
       user_email: payload.user_email || '',
       amount_dop: payload.amount_dop,
       method: payload.payment_method,
-      status: 'verified',
+      status: 'pending',
       bank_name: payload.bank_name,
       reference_number: payload.reference_number,
       receipt_url: payload.receipt_url,
       receipt_file_name: payload.receipt_file_name,
       created_at: new Date().toISOString(),
-      verified_at: new Date().toISOString(),
+      verified_at: undefined,
     };
 
     const bids = getStoredBids();
@@ -339,18 +336,18 @@ export const api = {
     firestoreSync.saveBid(newBid);
     firestoreSync.savePayment(newPayment);
 
-    // Calculate rank
-    const sorted = [...profiles].sort((a, b) => b.current_bid_dop - a.current_bid_dop);
+    // Calculate projected rank assuming approval
+    const sorted = [...profiles].sort((a, b) => (b.current_bid_dop || 0) - (a.current_bid_dop || 0));
     const projectedRank = Math.max(1, sorted.findIndex((p) => p.id === targetProfile!.id) + 1);
 
     return {
       success: true,
-      message: '¡Puja confirmada y ranking actualizado con éxito!',
+      message: 'Comprobante recibido con éxito. Tu puja está en estado PENDIENTE de revisión por el Superadministrador antes de publicarse en el ranking.',
       bid: newBid,
       payment: newPayment,
       profile: targetProfile,
       projectedRank,
-      isInstant: true,
+      isInstant: false,
     };
   },
 
@@ -523,7 +520,35 @@ export const api = {
     }
     const profiles = getStoredProfiles();
     const prof = profiles.find((x) => x.id === (p ? p.profile_id : '')) || profiles[0];
-    return { success: true, message: 'Pago verificado', payment: p!, profile: prof };
+    if (prof && p) {
+      prof.current_bid_dop = p.amount_dop;
+      prof.is_verified = true;
+      saveStoredProfiles(profiles);
+      firestoreSync.saveProfile(prof);
+    }
+    return { success: true, message: 'Pago verificado y ranking actualizado.', payment: p!, profile: prof };
+  },
+
+  async resetRankingsToZero(): Promise<{ success: boolean; message: string }> {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(getEndpointUrl('/api/admin/reset-rankings-zero'), {
+        method: 'POST',
+        headers,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        saveStoredProfiles([]);
+        saveStoredBids([]);
+        saveStoredPayments([]);
+        return data;
+      }
+    } catch (err) {}
+
+    saveStoredProfiles([]);
+    saveStoredBids([]);
+    saveStoredPayments([]);
+    return { success: true, message: 'Todas las publicaciones de prueba y pujas han sido eliminadas. Iniciando desde 0.' };
   },
 
   async rejectPayment(paymentId: string, reason?: string): Promise<{ success: boolean; message: string; payment: PaymentRecord }> {
