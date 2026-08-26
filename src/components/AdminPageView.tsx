@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { PaymentRecord, DominicanBankConfig, AuctionRoundConfig } from '../types';
-import { formatDOP, timeAgo } from '../utils/helpers';
+import { formatDOP, timeAgo, clearAllAppCookiesAndStorage } from '../utils/helpers';
 import { sounds } from '../utils/audio';
 import { TopRDLogo } from './TopRDLogo';
 import { 
@@ -412,12 +412,22 @@ export const AdminPageView: React.FC<AdminPageViewProps> = ({ onBackToApp }) => 
 
           <button
             onClick={async () => {
-              if (!confirm('⚠️ ¿Estás seguro de que deseas eliminar todas las publicaciones de prueba y pujas para empezar completamente desde 0?')) return;
+              const confirmMsg = 
+                '⚠️ PURGA TOTAL DEL SISTEMA\n\n' +
+                'Esta acción realizará una limpieza profunda:\n' +
+                '• Eliminará todas las publicaciones y participantes de prueba.\n' +
+                '• Eliminará todas las pujas y comprobantes.\n' +
+                '• Borrará todas las cookies del navegador y caché local.\n' +
+                '• Reiniciará la subasta a la Ronda #1 desde RD$ 0.\n\n' +
+                '¿Confirmas que deseas limpiar todo completamente?';
+              
+              if (!confirm(confirmMsg)) return;
               try {
                 setLoading(true);
+                clearAllAppCookiesAndStorage();
                 const res = await api.resetRankingsToZero();
                 sounds.playSuccess();
-                setActionMessage(res.message || 'Sistema reiniciado desde 0 exitosamente.');
+                setActionMessage('✨ ' + (res.message || 'Sistema, cookies y base de datos limpiados completamente desde 0.'));
                 loadData();
               } catch (err: any) {
                 alert('Error al reiniciar: ' + err.message);
@@ -427,10 +437,10 @@ export const AdminPageView: React.FC<AdminPageViewProps> = ({ onBackToApp }) => 
             }}
             disabled={loading}
             className="flex items-center gap-1.5 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/30 text-amber-300 px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer"
-            title="Eliminar datos de prueba y empezar desde 0"
+            title="Eliminar datos de prueba, limpiar cookies y empezar desde 0"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Empezar desde 0</span>
+            <span className="hidden md:inline">Limpiar Todo (Cookies & BD)</span>
           </button>
 
           <button

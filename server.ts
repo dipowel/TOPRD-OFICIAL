@@ -397,18 +397,36 @@ async function startServer() {
   // POST /api/admin/reset-rankings-zero: Admin deletes demo posts and resets bids/profiles to 0 DOP
   app.post('/api/admin/reset-rankings-zero', requireAdmin, async (req: AuthRequest, res) => {
     try {
-      // 1. Delete all test bids
+      // 1. Delete all bids
       await db.delete(bids);
 
-      // 2. Delete test demo profiles
+      // 2. Delete all participant profiles
       await db.delete(participantProfiles);
 
       // 3. Delete past demo winners
       await db.delete(auctionWinners);
 
+      // 4. Deactivate and reset auction round to clean Ronda #1
+      await db.update(auctionRounds).set({ isActive: false });
+      const newRoundId = `round-1-${Date.now()}`;
+      await db.insert(auctionRounds).values({
+        id: newRoundId,
+        title: 'Subasta de Visibilidad Semanal — Ronda Oficial #1',
+        category: 'all',
+        startsAt: new Date(),
+        endsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        isActive: true,
+        minIncrementDop: 25,
+      });
+
+      // Clear cookies from response
+      res.clearCookie('session');
+      res.clearCookie('token');
+      res.clearCookie('toprd_user');
+
       res.json({
         success: true,
-        message: 'Todas las publicaciones de prueba y pujas han sido eliminadas. El sistema inicia completamente limpio desde 0.',
+        message: 'Todas las publicaciones, pujas y datos de prueba han sido eliminados de la base de datos. El sistema y la Ronda #1 inician 100% limpios desde 0.',
       });
     } catch (err: any) {
       console.error('Error resetting to zero:', err);

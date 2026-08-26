@@ -68,6 +68,32 @@ export function detectUrlType(url: string): 'instagram' | 'whatsapp' | 'web' | '
 const CLIENT_UID_KEY = 'toprd_client_uid';
 const MY_BIDS_KEY = 'toprd_my_bids_list_v2';
 
+export function clearAllAppCookiesAndStorage() {
+  if (typeof window === 'undefined') return;
+  try {
+    // 1. Clear all cookies across root, current domain and parent domain
+    const cookies = document.cookie.split(';');
+    for (let i = 0; i < cookies.length; i++) {
+      const cookie = cookies[i];
+      const eqPos = cookie.indexOf('=');
+      const name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
+      if (name) {
+        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
+        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=${window.location.hostname};`;
+        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=.${window.location.hostname};`;
+      }
+    }
+
+    // 2. Clear all local storage keys
+    localStorage.clear();
+
+    // 3. Clear session storage
+    sessionStorage.clear();
+  } catch (err) {
+    console.error('Error clearing cookies and storage:', err);
+  }
+}
+
 export function clearLocalUserSessionData() {
   if (typeof window === 'undefined') return;
   try {

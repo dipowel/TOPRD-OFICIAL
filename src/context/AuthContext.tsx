@@ -8,7 +8,9 @@ import {
   onAuthStateChanged,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
-  updateProfile
+  updateProfile,
+  setPersistence,
+  browserLocalPersistence
 } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase';
 import { sounds } from '../utils/audio';
@@ -134,6 +136,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    // Set browser persistence
+    setPersistence(auth, browserLocalPersistence).catch((err) => {
+      console.warn('Firebase persistence warning:', err);
+    });
+
     // Check if there is a local session
     try {
       const savedDemo = localStorage.getItem(LOCAL_DEMO_USER_KEY);
@@ -146,14 +153,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch {}
 
-    // Check if returning from a redirect authentication flow
+    // Check if returning from a redirect authentication flow (crucial for Safari/iOS)
     getRedirectResult(auth)
       .then((result) => {
+        setIsAuthenticating(false);
         if (result && result.user) {
           syncUserData(result.user);
         }
       })
       .catch((err) => {
+        setIsAuthenticating(false);
         console.warn('Redirect sign-in error:', err);
       });
 
@@ -375,11 +384,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUnauthorizedDomain(null);
     setIsAuthenticating(true);
 
+    // Detect iOS / Safari or WebKit mobile where popup windows are blocked/frozen by Apple ITP
+    const isIOSOrSafari = typeof navigator !== 'undefined' && (
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (/^((?!chrome|android).)*safari/i.test(navigator.userAgent)) ||
+      (typeof window !== 'undefined' && !!(window as any).safari)
+    );
+
     try {
       sounds.playDing();
-      const result = await signInWithPopup(auth, googleAuthProvider);
-      await syncUserData(result.user);
-      sounds.playSuccess();
+
+      // On iOS Safari / Apple devices, use direct top-level redirect flow (avoids popup freezing)
+      if (isIOSOrSafari) {
+        await signInWithRedirect(auth, googleAuthProvider);
+        return;
+      }
+
+      // On desktop Chrome/Firefox, use signInWithPopup with a 10s safety timeout to prevent UI freeze
+      const popupPromise = signInWithPopup(auth, googleAuthProvider);
+      const timeoutPromise = new Promise<never>((_, reject) => 
+        setTimeout(() => reject(new Error('SAFARI_POPUP_TIMEOUT')), 10000)
+      );
+
+      const result = await Promise.race([popupPromise, timeoutPromise]);
+      if (result && result.user) {
+        await syncUserData(result.user);
+        sounds.playSuccess();
+      }
     } catch (err: any) {
       setIsAuthenticating(false);
 
@@ -391,18 +422,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      // If popup fails or blocked on mobile, offer direct redirect or friendly guide to use Email + Password
+      // If popup timed out, was blocked or failed on Safari/mobile, trigger redirect seamlessly
       if (
+        err?.message === 'SAFARI_POPUP_TIMEOUT' ||
         err?.code === 'auth/popup-blocked' ||
         err?.code === 'auth/operation-not-supported-in-this-environment' ||
         err?.message?.includes('popup')
       ) {
         try {
+          setIsAuthenticating(true);
           await signInWithRedirect(auth, googleAuthProvider);
           return;
         } catch (redirectErr: any) {
+          setIsAuthenticating(false);
           console.error('Redirect sign-in error:', redirectErr);
-          setAuthError('El navegador del teléfono bloqueó la ventana de Google. Puedes registrarte e iniciar sesión directamente con tu Correo y Contraseña abajo.');
+          setAuthError('Safari bloqueó la ventana emergente. Te sugerimos ingresar o registrarte con Correo y Contraseña.');
         }
         return;
       }
@@ -416,7 +450,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       console.warn('Google Sign-In:', err?.message || err);
-      setAuthError('No se pudo conectar con Google en este navegador. Te sugerimos ingresar o registrarte con Correo y Contraseña.');
+      setAuthError('No se pudo conectar con Google en este navegador. Puedes ingresar o registrarte con Correo y Contraseña.');
     }
   };
 

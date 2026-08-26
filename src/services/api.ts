@@ -2,6 +2,7 @@ import { ParticipantProfile, BidRecord, PaymentRecord, DominicanBankConfig, Auct
 import { auth } from '../lib/firebase';
 import { INITIAL_PROFILES, INITIAL_BANKS, INITIAL_HALL_OF_FAME } from '../data/initialData';
 import { firestoreSync } from './firestoreSync';
+import { clearAllAppCookiesAndStorage } from '../utils/helpers';
 
 export interface RankingsResponse {
   success: boolean;
@@ -536,19 +537,23 @@ export const api = {
         method: 'POST',
         headers,
       });
+      
+      // Perform comprehensive client-side cleanup of cookies, local storage & session storage
+      clearAllAppCookiesAndStorage();
+      saveStoredProfiles([]);
+      saveStoredBids([]);
+      saveStoredPayments([]);
+
       if (res.ok) {
-        const data = await res.json();
-        saveStoredProfiles([]);
-        saveStoredBids([]);
-        saveStoredPayments([]);
-        return data;
+        return await res.json();
       }
     } catch (err) {}
 
+    clearAllAppCookiesAndStorage();
     saveStoredProfiles([]);
     saveStoredBids([]);
     saveStoredPayments([]);
-    return { success: true, message: 'Todas las publicaciones de prueba y pujas han sido eliminadas. Iniciando desde 0.' };
+    return { success: true, message: 'Todas las publicaciones de prueba, pujas, cookies y cachés han sido eliminadas. Iniciando limpio desde 0.' };
   },
 
   async rejectPayment(paymentId: string, reason?: string): Promise<{ success: boolean; message: string; payment: PaymentRecord }> {

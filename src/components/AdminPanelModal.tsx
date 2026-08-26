@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { PaymentRecord, DominicanBankConfig, AuctionRoundConfig } from '../types';
-import { formatDOP, formatUSD, timeAgo } from '../utils/helpers';
+import { formatDOP, formatUSD, timeAgo, clearAllAppCookiesAndStorage } from '../utils/helpers';
 import { api } from '../services/api';
 import { 
   X, 
@@ -13,7 +13,8 @@ import {
   FileText, 
   RefreshCw,
   Save,
-  AlertTriangle
+  AlertTriangle,
+  RotateCcw
 } from 'lucide-react';
 import { sounds } from '../utils/audio';
 
@@ -170,9 +171,42 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           </button>
 
           <button
+            onClick={async () => {
+              const confirmMsg = 
+                '⚠️ PURGA TOTAL DEL SISTEMA\n\n' +
+                'Esta acción realizará una limpieza profunda:\n' +
+                '• Eliminará todas las publicaciones y participantes de prueba.\n' +
+                '• Eliminará todas las pujas y comprobantes.\n' +
+                '• Borrará todas las cookies del navegador y caché local.\n' +
+                '• Reiniciará la subasta a la Ronda #1 desde RD$ 0.\n\n' +
+                '¿Confirmas que deseas limpiar todo completamente?';
+              
+              if (!confirm(confirmMsg)) return;
+              try {
+                setLoading(true);
+                clearAllAppCookiesAndStorage();
+                const res = await api.resetRankingsToZero();
+                sounds.playSuccess();
+                setActionMessage('✨ ' + (res.message || 'Sistema, cookies y base de datos limpiados completamente desde 0.'));
+                loadData();
+                onDataUpdated();
+              } catch (err: any) {
+                alert('Error al reiniciar: ' + err.message);
+              } finally {
+                setLoading(false);
+              }
+            }}
+            title="Eliminar pruebas, limpiar cookies y empezar desde 0"
+            className="ml-auto flex items-center gap-1.5 text-xs text-amber-300 bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/30 px-3 py-1.5 rounded-xl font-bold cursor-pointer transition-all"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Limpiar Todo (Cookies & BD)</span>
+          </button>
+
+          <button
             onClick={loadData}
             title="Recargar datos"
-            className="ml-auto flex items-center gap-1 text-xs text-slate-400 hover:text-white p-2 rounded-lg"
+            className="flex items-center gap-1 text-xs text-slate-400 hover:text-white p-2 rounded-lg"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
