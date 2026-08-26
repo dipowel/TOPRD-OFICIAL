@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ParticipantProfile, CategoryId, DominicanBankConfig, PaymentMethodType } from '../types';
 import { CATEGORIES } from '../data/categories';
 import { formatDOP, getClientUserId, saveUserPlacedBidId } from '../utils/helpers';
+import { formatWhatsAppUrl, formatDominicanPhone } from '../utils/whatsapp';
 import { api } from '../services/api';
 import confetti from 'canvas-confetti';
 import { 
@@ -785,14 +786,24 @@ export const BidModal: React.FC<BidModalProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className="text-[11px] text-slate-400 font-semibold">WhatsApp</label>
+                        <label className="text-[11px] text-slate-400 font-semibold flex items-center justify-between">
+                          <span>WhatsApp del Negocio</span>
+                          {whatsapp && (
+                            <span className="text-[10px] text-emerald-400 font-normal">
+                              ✓ Chat directo
+                            </span>
+                          )}
+                        </label>
                         <input
                           type="text"
-                          placeholder="8095550101"
+                          placeholder="809-555-0101"
                           value={whatsapp}
                           onChange={(e) => setWhatsapp(e.target.value)}
-                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#080d1a] px-3.5 py-2 text-slate-100 placeholder-slate-500"
+                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#080d1a] px-3.5 py-2 text-slate-100 placeholder-slate-500 focus:border-emerald-500/50"
                         />
+                        <p className="text-[10px] text-slate-500 mt-0.5">
+                          Tus clientes podrán chatear directamente contigo con un solo clic.
+                        </p>
                       </div>
 
                       <div>

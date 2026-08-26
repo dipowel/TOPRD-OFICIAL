@@ -371,7 +371,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
 
             <div className="border-t border-white/10 pt-4 text-xs text-slate-400 space-y-1">
-              <p className="font-bold text-white">TopRD.do 🇩🇴</p>
+              <a 
+                href="https://toprd-oficial.vercel.app/" 
+                target="_blank" 
+                rel="noopener noreferrer" 
+                className="font-bold text-white hover:text-amber-300 transition-colors flex items-center gap-1"
+              >
+                <span>toprd-oficial.vercel.app 🇩🇴</span>
+              </a>
               <p className="text-[11px] text-slate-500">Base de Datos PostgreSQL Activa</p>
             </div>
           </div>

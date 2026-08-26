@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { ParticipantProfile, CategoryId } from '../types';
 import { CATEGORIES } from '../data/categories';
 import { formatDOP } from '../utils/helpers';
-import { Search, MapPin, Star, Flame, Crown, Filter, CheckCircle2 } from 'lucide-react';
+import { formatWhatsAppUrl } from '../utils/whatsapp';
+import { Search, MapPin, Star, Flame, Crown, Filter, CheckCircle2, MessageCircle } from 'lucide-react';
 import { sounds } from '../utils/audio';
 
 interface ExploreViewProps {
@@ -35,7 +36,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       <div>
         <h2 className="text-2xl font-black text-white">Explorar Participantes 🇩🇴</h2>
         <p className="text-xs text-slate-400 mt-0.5">
-          Descubre todas las marcas, figuras públicas y proyectos que compiten en TopRD.do
+          Descubre todas las marcas, figuras públicas y proyectos que compiten en el ranking de visibilidad
         </p>
       </div>
 
@@ -117,15 +118,29 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                 </div>
               </div>
 
-              <button
-                onClick={() => {
-                  sounds.playDing();
-                  onOpenBidModal(profile);
-                }}
-                className="rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-emerald-500 hover:text-slate-950 transition-all"
-              >
-                Pujar
-              </button>
+              <div className="flex items-center gap-1.5">
+                {profile.whatsapp && (
+                  <a
+                    href={formatWhatsAppUrl(profile.whatsapp, profile.name)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Chatear por WhatsApp"
+                    className="p-1.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500 hover:text-slate-950 transition-all"
+                  >
+                    <MessageCircle className="h-4 w-4 fill-emerald-400/20" />
+                  </a>
+                )}
+
+                <button
+                  onClick={() => {
+                    sounds.playDing();
+                    onOpenBidModal(profile);
+                  }}
+                  className="rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-emerald-500 hover:text-slate-950 transition-all"
+                >
+                  Pujar
+                </button>
+              </div>
             </div>
           </div>
         ))}

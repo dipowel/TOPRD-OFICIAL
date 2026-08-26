@@ -196,7 +196,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
         )}
 
         <a
-          href="https://wa.me/18095550101?text=Hola,%20necesito%20soporte%20con%20mi%20puja%20en%20TopRD.do"
+          href="https://wa.me/18095550101?text=Hola,%20necesito%20soporte%20con%20mi%20puja%20en%20https://toprd-oficial.vercel.app/"
           target="_blank"
           rel="noopener noreferrer"
           className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-white/5 text-slate-200 transition-colors"

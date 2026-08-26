@@ -72,7 +72,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({ isOpen, onClose }) =
               {/* Direct channels */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <a
-                  href="https://wa.me/18095550199?text=Hola%20TopRD,%20deseo%20m%C3%A1s%20informaci%C3%B3n%20sobre%20el%20ranking%20de%20visibilidad"
+                  href="https://wa.me/18095550199?text=Hola%20TopRD,%20deseo%20m%C3%A1s%20informaci%C3%B3n%20sobre%20https://toprd-oficial.vercel.app/"
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-center gap-3 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 hover:bg-emerald-500/20 transition-all text-emerald-300"
@@ -91,8 +91,8 @@ export const ContactModal: React.FC<ContactModalProps> = ({ isOpen, onClose }) =
                     <Mail className="h-4 w-4" />
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-white">Correo Oficial</div>
-                    <div className="text-[11px] text-slate-400 font-mono">soporte@toprd.do</div>
+                    <div className="text-xs font-bold text-white">Contacto Oficial</div>
+                    <div className="text-[11px] text-slate-400 font-mono">toprd-oficial.vercel.app</div>
                   </div>
                 </div>
               </div>

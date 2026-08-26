@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ParticipantProfile, CategoryId, AuctionRoundConfig } from '../types';
 import { formatDOP, formatUSD } from '../utils/helpers';
+import { formatWhatsAppUrl } from '../utils/whatsapp';
 import { TopRDLogo } from './TopRDLogo';
 import { 
   Crown, 
@@ -342,12 +343,13 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({
             <div className="mt-4 flex items-center justify-center gap-3">
               {topLeader.whatsapp && (
                 <a
-                  href={`https://wa.me/${topLeader.whatsapp}`}
+                  href={formatWhatsAppUrl(topLeader.whatsapp, topLeader.name)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-900/40 transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-950/50 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-900/60 hover:text-emerald-200 transition-colors shadow-sm"
+                  title="Abrir WhatsApp del negocio"
                 >
-                  <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
+                  <MessageCircle className="h-3.5 w-3.5 text-emerald-400 fill-emerald-400/20" />
                   <span>WhatsApp</span>
                 </a>
               )}
@@ -544,8 +546,32 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({
                   {/* Right: Amount Box + Outbid Action */}
                   <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto pt-3 sm:pt-0 border-t sm:border-t-0 border-white/5">
                     
-                    {/* Share & Like icons */}
+                    {/* Contact icons (WhatsApp & Instagram), Share & Like */}
                     <div className="flex items-center gap-1">
+                      {profile.whatsapp && (
+                        <a
+                          href={formatWhatsAppUrl(profile.whatsapp, profile.name)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Abrir chat de WhatsApp del negocio"
+                          className="p-2 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-xl transition-all"
+                        >
+                          <MessageCircle className="h-4 w-4 fill-emerald-400/20" />
+                        </a>
+                      )}
+
+                      {profile.instagram && (
+                        <a
+                          href={`https://instagram.com/${profile.instagram.replace('@', '').trim()}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Ver perfil de Instagram"
+                          className="p-2 text-pink-400 hover:text-pink-300 hover:bg-pink-500/10 rounded-xl transition-all"
+                        >
+                          <Instagram className="h-4 w-4" />
+                        </a>
+                      )}
+
                       <button
                         onClick={() => onShareProfile(profile, rank)}
                         title="Compartir tarjeta"

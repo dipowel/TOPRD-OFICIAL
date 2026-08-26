@@ -22,7 +22,7 @@ export const ViralShareModal: React.FC<ViralShareModalProps> = ({
 
   if (!isOpen || !profile) return null;
 
-  const shareText = `🇩🇴 ¡${profile.name} está en el puesto #${rank} de TopRD.do con una puja de ${formatDOP(profile.current_bid_dop)} DOP! Entra y apóyalo o intenta destronarlo en la subasta de visibilidad: https://toprd.do`;
+  const shareText = `🇩🇴 ¡${profile.name} está en el puesto #${rank} de TopRD con una puja de ${formatDOP(profile.current_bid_dop)} DOP! Entra y apóyalo o intenta destronarlo en la subasta de visibilidad: https://toprd-oficial.vercel.app/`;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(shareText);

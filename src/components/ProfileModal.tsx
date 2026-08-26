@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ParticipantProfile, BidRecord } from '../types';
 import { formatDOP, formatUSD, timeAgo } from '../utils/helpers';
+import { formatWhatsAppUrl } from '../utils/whatsapp';
 import { api } from '../services/api';
 import { 
   X, 
@@ -116,12 +117,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {profile.whatsapp && (
               <a
-                href={`https://wa.me/${profile.whatsapp}`}
+                href={formatWhatsAppUrl(profile.whatsapp, profile.name)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-2.5 text-emerald-300 hover:bg-emerald-900/40 transition-colors font-bold text-xs"
+                className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-2.5 text-emerald-300 hover:bg-emerald-900/60 hover:text-emerald-200 transition-colors font-bold text-xs shadow-sm"
               >
-                <MessageCircle className="h-4 w-4 text-emerald-400" />
+                <MessageCircle className="h-4 w-4 text-emerald-400 fill-emerald-400/20" />
                 <span>Contactar WhatsApp</span>
               </a>
             )}
