@@ -125,11 +125,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setFormError(null);
     setFormSuccess(null);
     clearAuthError();
-    await signInWithGoogle();
-    if (!authError) {
-      setTimeout(() => {
-        handleClose();
-      }, 500);
+    try {
+      await signInWithGoogle();
+      handleClose();
+    } catch (err: any) {
+      setFormError(err?.message || 'Error al conectar con Google');
     }
   };
 

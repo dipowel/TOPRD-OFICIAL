@@ -88,44 +88,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
+      const displayName = customDisplayName || user.displayName || user.email?.split('@')[0] || 'Usuario';
+      const isOwner = user.email?.toLowerCase() === 'dipowelsantana15@gmail.com';
+      
+      // Immediately set user in local state so UI reacts instantly without blocking
+      setCurrentUser(user);
+      const immediateProfile: DbUserProfile = {
+        id: 1,
+        uid: user.uid,
+        email: user.email || '',
+        displayName: displayName,
+        photoUrl: user.photoURL || null,
+        role: isOwner ? 'superadmin' : 'user',
+        createdAt: new Date().toISOString(),
+      };
+      setDbUser(immediateProfile);
+
       const idToken = await user.getIdToken().catch(() => null);
       setToken(idToken);
-      setCurrentUser(user);
 
-      const displayName = customDisplayName || user.displayName || user.email?.split('@')[0] || 'Usuario';
+      // Save session backup
+      try {
+        localStorage.setItem(LOCAL_DEMO_USER_KEY, JSON.stringify(immediateProfile));
+      } catch {}
 
-      // Verify or register with backend with a 5-second timeout
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-      const apiBase = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-      const res = idToken ? await fetch(`${apiBase}/api/auth/me`, {
-        headers: {
-          Authorization: `Bearer ${idToken}`,
-        },
-        signal: controller.signal,
-      }).catch((fetchErr) => {
-        console.warn('Backend sync unreachable, using client auth state:', fetchErr);
-        return null;
-      }) : null;
-
-      clearTimeout(timeoutId);
-
-      if (res && res.ok) {
-        const data = await res.json();
-        setDbUser(data.user);
-      } else {
-        // Fallback profile if server sync is offline/slow
-        const isOwner = user.email?.toLowerCase() === 'dipowelsantana15@gmail.com';
-        setDbUser({
-          id: 1,
-          uid: user.uid,
-          email: user.email || '',
-          displayName: displayName,
-          photoUrl: user.photoURL || null,
-          role: isOwner ? 'superadmin' : 'user',
-          createdAt: new Date().toISOString(),
-        });
+      // Asynchronously sync with backend database without blocking user flow
+      if (idToken) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const apiBase = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+        
+        fetch(`${apiBase}/api/auth/me`, {
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+          signal: controller.signal,
+        })
+          .then((res) => {
+            clearTimeout(timeoutId);
+            if (res.ok) {
+              return res.json();
+            }
+            return null;
+          })
+          .then((data) => {
+            if (data && data.user) {
+              setDbUser(data.user);
+              try {
+                localStorage.setItem(LOCAL_DEMO_USER_KEY, JSON.stringify(data.user));
+              } catch {}
+            }
+          })
+          .catch((fetchErr) => {
+            clearTimeout(timeoutId);
+            console.warn('Backend sync unreachable, using client auth state:', fetchErr);
+          });
       }
     } catch (err) {
       console.error('Error syncing auth user state:', err);
@@ -384,31 +401,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUnauthorizedDomain(null);
     setIsAuthenticating(true);
 
-    // Detect iOS / Safari or WebKit mobile where popup windows are blocked/frozen by Apple ITP
-    const isIOSOrSafari = typeof navigator !== 'undefined' && (
-      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (/^((?!chrome|android).)*safari/i.test(navigator.userAgent)) ||
-      (typeof window !== 'undefined' && !!(window as any).safari)
-    );
-
     try {
       sounds.playDing();
 
-      // On iOS Safari / Apple devices, use direct top-level redirect flow (avoids popup freezing)
-      if (isIOSOrSafari) {
-        await signInWithRedirect(auth, googleAuthProvider);
-        return;
+      // Execute Google Sign-in with popup (or fallback to redirect if popup is blocked by browser)
+      let userCredential = null;
+      try {
+        userCredential = await signInWithPopup(auth, googleAuthProvider);
+      } catch (popupErr: any) {
+        if (
+          popupErr?.code === 'auth/popup-blocked' ||
+          popupErr?.code === 'auth/operation-not-supported-in-this-environment' ||
+          popupErr?.message?.includes('popup')
+        ) {
+          // Fallback to redirect
+          await signInWithRedirect(auth, googleAuthProvider);
+          return;
+        }
+        throw popupErr;
       }
 
-      // On desktop Chrome/Firefox, use signInWithPopup with a 10s safety timeout to prevent UI freeze
-      const popupPromise = signInWithPopup(auth, googleAuthProvider);
-      const timeoutPromise = new Promise<never>((_, reject) => 
-        setTimeout(() => reject(new Error('SAFARI_POPUP_TIMEOUT')), 10000)
-      );
-
-      const result = await Promise.race([popupPromise, timeoutPromise]);
-      if (result && result.user) {
-        await syncUserData(result.user);
+      if (userCredential && userCredential.user) {
+        await syncUserData(userCredential.user);
         sounds.playSuccess();
       }
     } catch (err: any) {
@@ -422,35 +436,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      // If popup timed out, was blocked or failed on Safari/mobile, trigger redirect seamlessly
-      if (
-        err?.message === 'SAFARI_POPUP_TIMEOUT' ||
-        err?.code === 'auth/popup-blocked' ||
-        err?.code === 'auth/operation-not-supported-in-this-environment' ||
-        err?.message?.includes('popup')
-      ) {
-        try {
-          setIsAuthenticating(true);
-          await signInWithRedirect(auth, googleAuthProvider);
-          return;
-        } catch (redirectErr: any) {
-          setIsAuthenticating(false);
-          console.error('Redirect sign-in error:', redirectErr);
-          setAuthError('Safari bloqueó la ventana emergente. Te sugerimos ingresar o registrarte con Correo y Contraseña.');
-        }
-        return;
-      }
-
       if (err?.code === 'auth/unauthorized-domain') {
         const hostname = window.location.hostname;
-        const msg = `Para iniciar sesión con Google en este dominio (${hostname}), usa la pestaña de Correo y Contraseña abajo para entrar inmediatamente.`;
+        const msg = `Para iniciar sesión con Google en este dominio (${hostname}), puedes usar la pestaña de Correo y Contraseña o agregar ${hostname} a los dominios autorizados en Firebase.`;
         setUnauthorizedDomain(hostname);
         setAuthError(msg);
         return;
       }
 
-      console.warn('Google Sign-In:', err?.message || err);
-      setAuthError('No se pudo conectar con Google en este navegador. Puedes ingresar o registrarte con Correo y Contraseña.');
+      console.warn('Google Sign-In Error:', err?.message || err);
+      setAuthError('No se pudo completar el acceso con Google (' + (err?.message || 'Error de conexión') + '). Puedes ingresar o registrarte con Correo y Contraseña.');
     }
   };
 
