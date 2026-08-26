@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="favGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stopColor="#FFF275" />
+      <stop offset="35%" stopColor="#FFC72C" />
+      <stop offset="85%" stopColor="#D97706" />
+      <stop offset="100%" stopColor="#B45309" />
+    </linearGradient>
+    <linearGradient id="favHighlight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stopColor="#FFFFFF" />
+      <stop offset="60%" stopColor="#FFE066" />
+      <stop offset="100%" stopColor="#FFC72C" />
+    </linearGradient>
+  </defs>
+
+  <rect width="48" height="48" rx="12" fill="#0B1329" />
+  
+  {/* Crown Body */}
+  <path
+    d="M 8 35 L 11 18 L 19 25 L 24 12 L 29 25 L 37 18 L 40 35 Z"
+    fill="url(#favGold)"
+    stroke="#FFE066"
+    stroke-width="0.8"
+    stroke-linejoin="round"
+  />
+
+  {/* Facets */}
+  <path d="M 19 25 L 24 12 L 29 25 L 24 35 Z" fill="url(#favHighlight)" opacity="0.8" />
+  <circle cx="24" cy="11" r="2" fill="#FFFFFF" />
+  <circle cx="11" cy="17" r="1.5" fill="#FFE066" />
+  <circle cx="37" cy="17" r="1.5" fill="#FFE066" />
+
+  {/* Base ribbon */}
+  <path d="M 7 35 Q 24 38 41 35 L 41 38 Q 24 41 7 38 Z" fill="#D97706" />
+</svg>

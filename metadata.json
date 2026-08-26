@@ -1,0 +1,6 @@
+{
+  "name": "TopRD.do",
+  "description": "El ranking de ego, visibilidad y subastas de República Dominicana con categorías locales y pasarelas de pago (Transferencias RD$, Tarjetas, PayPal y Solana Pay).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
