@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ParticipantProfile, CategoryId, DominicanBankConfig, PaymentMethodType } from '../types';
 import { CATEGORIES } from '../data/categories';
 import { formatDOP, getClientUserId, saveUserPlacedBidId } from '../utils/helpers';
-import { formatWhatsAppUrl, formatDominicanPhone } from '../utils/whatsapp';
 import { api } from '../services/api';
 import confetti from 'canvas-confetti';
 import { 
@@ -20,18 +19,14 @@ import {
   Image as ImageIcon,
   Camera,
   Trash2,
-  FileCheck2,
-  ExternalLink,
-  ShieldAlert,
-  Sparkles
+  FileCheck2
 } from 'lucide-react';
 import { sounds } from '../utils/audio';
 import { PayPalScriptProvider, PayPalButtons } from '@paypal/react-paypal-js';
 import { useAuth } from '../context/AuthContext';
 
-const USD_EXCHANGE_RATE = 59.5; // 1 USD = 59.50 DOP
+const USD_EXCHANGE_RATE = 59.5;
 
-// Dominican curated presets for profile avatars
 const DOMINICAN_IMAGE_PRESETS: { label: string; url: string; category: CategoryId }[] = [
   {
     label: '🚙 Rifa de Jeepeta / Premio',
@@ -157,32 +152,26 @@ export const BidModal: React.FC<BidModalProps> = ({
   allProfiles,
   onBidPlacedSuccessfully,
 }) => {
-  // Form mode: 'existing_profile' or 'create_new'
   const [profileMode, setProfileMode] = useState<'existing' | 'new'>(targetProfile ? 'existing' : 'new');
   const [selectedProfileId, setSelectedProfileId] = useState<string>(targetProfile?.id || '');
 
-  // Form Fields
   const [name, setName] = useState('');
   const [category, setCategory] = useState<CategoryId>(
     initialCategory !== 'all' ? initialCategory : 'comida'
   );
   const [description, setDescription] = useState('');
-  
   const { currentUser } = useAuth();
 
-  // Profile Image Selection & Preview
   const [imageUrl, setImageUrl] = useState('');
   const [imageSourceMode, setImageSourceMode] = useState<'upload' | 'preset' | 'url'>('upload');
   const [profileImageFileName, setProfileImageFileName] = useState('');
   const profileFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Social & Location
   const [whatsapp, setWhatsapp] = useState('');
   const [instagram, setInstagram] = useState('');
   const [website, setWebsite] = useState('');
   const [location, setLocation] = useState('Santo Domingo');
 
-  // Amount & Calculations (Start from 50 DOP for TOP 20, 100 DOP for TOP 10)
   const calculatedMinBid = Math.max(
     (targetProfile ? targetProfile.current_bid_dop : currentTopBidDop) > 0 
       ? (targetProfile ? targetProfile.current_bid_dop : currentTopBidDop) + 25 
@@ -191,24 +180,19 @@ export const BidModal: React.FC<BidModalProps> = ({
   );
   const [amountDop, setAmountDop] = useState<number>(100);
 
-  // Payment Method Selection ('bank_transfer' | 'paypal')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('bank_transfer');
   const [banks, setBanks] = useState<DominicanBankConfig[]>(DEFAULT_DOMINICAN_BANKS);
   const [selectedBankId, setSelectedBankId] = useState<string>('banreservas');
   const [referenceNumber, setReferenceNumber] = useState('');
   
-  // 100% Full Base64 Data URL for Receipt image
   const [receiptFileName, setReceiptFileName] = useState('');
   const [receiptDataUrl, setReceiptDataUrl] = useState<string>('');
   const [receiptFileSize, setReceiptFileSize] = useState<string>('');
   const receiptFileInputRef = useRef<HTMLInputElement>(null);
   
   const [copiedBankId, setCopiedBankId] = useState<string | null>(null);
-
-  // Content Policy Agreement Checkbox
   const [policyAccepted, setPolicyAccepted] = useState(true);
 
-  // State / Progress
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successResult, setSuccessResult] = useState<{
@@ -220,7 +204,6 @@ export const BidModal: React.FC<BidModalProps> = ({
     receiptUrl?: string;
   } | null>(null);
 
-  // Load Bank Accounts from Cloud SQL Config
   useEffect(() => {
     if (isOpen) {
       setSuccessResult(null);
@@ -249,7 +232,6 @@ export const BidModal: React.FC<BidModalProps> = ({
         setAmountDop(targetProfile.current_bid_dop + 100);
       } else {
         setAmountDop(calculatedMinBid);
-        // Default avatar for new profile if none selected
         if (!imageUrl) {
           setImageUrl(DOMINICAN_IMAGE_PRESETS[0].url);
         }
@@ -269,7 +251,6 @@ export const BidModal: React.FC<BidModalProps> = ({
     setTimeout(() => setCopiedBankId(null), 2000);
   };
 
-  // Upload Profile / Brand Avatar (converts 100% to Base64)
   const handleProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
@@ -284,7 +265,6 @@ export const BidModal: React.FC<BidModalProps> = ({
     }
   };
 
-  // Upload Proof of Payment Receipt (converts 100% to Base64 for Cloud SQL storage)
   const handleReceiptFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
@@ -302,7 +282,6 @@ export const BidModal: React.FC<BidModalProps> = ({
     }
   };
 
-  // 1. Submit Bank Transfer (Stores 100% of the receipt in DB and marks status pending for superadmin in /admin)
   const handleBankTransferSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -358,7 +337,7 @@ export const BidModal: React.FC<BidModalProps> = ({
         bank_name: currentSelectedBank?.name || 'Banreservas',
         reference_number: referenceNumber.trim(),
         receipt_file_name: receiptFileName || 'comprobante_bancario.jpg',
-        receipt_url: receiptDataUrl, // 100% full Base64 Data URL stored directly into Cloud SQL
+        receipt_url: receiptDataUrl,
         user_id: activeUserId,
         user_email: currentUser?.email || undefined,
       };
@@ -387,7 +366,6 @@ export const BidModal: React.FC<BidModalProps> = ({
     }
   };
 
-  // 2. Handle PayPal Success (Instant verification when API returns COMPLETED)
   const handlePayPalSuccess = async (details: any) => {
     setLoading(true);
     setError(null);
@@ -477,7 +455,6 @@ export const BidModal: React.FC<BidModalProps> = ({
             </button>
           </div>
 
-          {/* Success Screen if Submitted / Verified */}
           {successResult ? (
             <div className="p-6 sm:p-8 space-y-6 text-center overflow-y-auto flex-1">
               <div className="flex justify-center">
@@ -512,7 +489,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                 </p>
               </div>
 
-              {/* Receipt Preview in Success Screen if uploaded */}
               {successResult.receiptUrl && (
                 <div className="rounded-2xl border border-white/10 bg-black/40 p-3 max-w-sm mx-auto space-y-2 text-left">
                   <span className="text-[11px] text-slate-400 font-bold flex items-center gap-1.5">
@@ -529,7 +505,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                 </div>
               )}
 
-              {/* Summary Card */}
               <div className="rounded-2xl border border-white/10 bg-black/40 p-4 text-left space-y-2 max-w-md mx-auto text-xs">
                 <div className="flex justify-between">
                   <span className="text-slate-400">Participante:</span>
@@ -555,10 +530,8 @@ export const BidModal: React.FC<BidModalProps> = ({
               </button>
             </div>
           ) : (
-            /* Modal Form Body (Scrollable) */
             <form onSubmit={handleBankTransferSubmit} className="p-6 space-y-6 overflow-y-auto flex-1 text-xs sm:text-sm">
               
-              {/* Error Banner */}
               {error && (
                 <div className="flex items-center gap-2 rounded-2xl border border-red-500/40 bg-red-950/40 p-3.5 text-red-300 text-xs">
                   <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
@@ -566,7 +539,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                 </div>
               )}
 
-              {/* Section 1: Participant Profile Selection & Details */}
               <div className="space-y-4">
                 <label className="font-extrabold text-slate-200 uppercase tracking-wider text-[11px] flex items-center justify-between">
                   <span>1. Perfil del Participante</span>
@@ -668,7 +640,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                       />
                     </div>
 
-                    {/* Image Selector & Uploader for Profile */}
                     <div className="space-y-2 pt-1 border-t border-white/10">
                       <div className="flex items-center justify-between">
                         <label className="text-[11px] font-bold text-slate-200 flex items-center gap-1.5">
@@ -706,7 +677,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                         </div>
                       </div>
 
-                      {/* Mode A: Direct Device / Camera Upload */}
                       {imageSourceMode === 'upload' && (
                         <div>
                           <input
@@ -729,7 +699,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                         </div>
                       )}
 
-                      {/* Mode B: Dominican Curated Presets */}
                       {imageSourceMode === 'preset' && (
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                           {DOMINICAN_IMAGE_PRESETS.map((preset, idx) => (
@@ -753,7 +722,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                         </div>
                       )}
 
-                      {/* Mode C: URL Input */}
                       {imageSourceMode === 'url' && (
                         <input
                           type="url"
@@ -764,7 +732,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                         />
                       )}
 
-                      {/* Live Image Preview */}
                       {imageUrl && (
                         <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/40 p-2.5">
                           <img
@@ -796,14 +763,11 @@ export const BidModal: React.FC<BidModalProps> = ({
                         </label>
                         <input
                           type="text"
-                          placeholder="809-555-0101"
+                          placeholder="8095550101"
                           value={whatsapp}
                           onChange={(e) => setWhatsapp(e.target.value)}
                           className="mt-1 w-full rounded-xl border border-white/10 bg-[#080d1a] px-3.5 py-2 text-slate-100 placeholder-slate-500 focus:border-emerald-500/50"
                         />
-                        <p className="text-[10px] text-slate-500 mt-0.5">
-                          Tus clientes podrán chatear directamente contigo con un solo clic.
-                        </p>
                       </div>
 
                       <div>
@@ -832,7 +796,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                 )}
               </div>
 
-              {/* Section 2: Amount in DOP */}
               <div className="space-y-3">
                 <label className="font-extrabold text-slate-200 uppercase tracking-wider text-[11px] flex items-center justify-between">
                   <span>2. Monto de la Puja de Visibilidad</span>
@@ -858,63 +821,39 @@ export const BidModal: React.FC<BidModalProps> = ({
                       />
                     </div>
 
-                    {/* Quick Preset Buttons (Engaging entry starting at 50/100 DOP) */}
                     <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
                       <button
                         type="button"
-                        onClick={() => {
-                          sounds.playDing();
-                          setAmountDop(Math.max(50, calculatedMinBid));
-                        }}
+                        onClick={() => { sounds.playDing(); setAmountDop(Math.max(50, calculatedMinBid)); }}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                          amountDop === 50
-                            ? 'bg-blue-500 text-white border-blue-400 shadow-sm'
-                            : 'bg-blue-950/40 text-blue-300 border-blue-500/30 hover:bg-blue-900/50'
+                          amountDop === 50 ? 'bg-blue-500 text-white border-blue-400 shadow-sm' : 'bg-blue-950/40 text-blue-300 border-blue-500/30'
                         }`}
                       >
                         ⚡ RD$ 50 (TOP 20)
                       </button>
-
                       <button
                         type="button"
-                        onClick={() => {
-                          sounds.playDing();
-                          setAmountDop(Math.max(100, calculatedMinBid));
-                        }}
+                        onClick={() => { sounds.playDing(); setAmountDop(Math.max(100, calculatedMinBid)); }}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                          amountDop === 100
-                            ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black shadow-sm'
-                            : 'bg-emerald-950/40 text-emerald-300 border-emerald-500/30 hover:bg-emerald-900/50'
+                          amountDop === 100 ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black shadow-sm' : 'bg-emerald-950/40 text-emerald-300 border-emerald-500/30'
                         }`}
                       >
                         🔥 RD$ 100 (TOP 10)
                       </button>
-
                       <button
                         type="button"
-                        onClick={() => {
-                          sounds.playDing();
-                          setAmountDop(Math.max(250, calculatedMinBid));
-                        }}
+                        onClick={() => { sounds.playDing(); setAmountDop(Math.max(250, calculatedMinBid)); }}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                          amountDop === 250
-                            ? 'bg-amber-500 text-slate-950 border-amber-400 font-black shadow-sm'
-                            : 'bg-amber-950/40 text-amber-300 border-amber-500/30 hover:bg-amber-900/50'
+                          amountDop === 250 ? 'bg-amber-500 text-slate-950 border-amber-400 font-black shadow-sm' : 'bg-amber-950/40 text-amber-300 border-amber-500/30'
                         }`}
                       >
                         ⭐ RD$ 250
                       </button>
-
                       <button
                         type="button"
-                        onClick={() => {
-                          sounds.playDing();
-                          setAmountDop(Math.max(500, calculatedMinBid));
-                        }}
+                        onClick={() => { sounds.playDing(); setAmountDop(Math.max(500, calculatedMinBid)); }}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                          amountDop === 500
-                            ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-300 font-black shadow-sm'
-                            : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                          amountDop === 500 ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-300 font-black shadow-sm' : 'bg-white/5 text-slate-300 border-white/10'
                         }`}
                       >
                         👑 RD$ 500
@@ -927,14 +866,10 @@ export const BidModal: React.FC<BidModalProps> = ({
                     <div className="font-mono text-lg font-bold text-slate-200">
                       ${usdEquivalent} USD
                     </div>
-                    <div className="text-[11px] text-emerald-400 font-semibold">
-                      ✓ Supera la puja actual por RD${Math.max(0, amountDop - (targetProfile?.current_bid_dop || currentTopBidDop))}
-                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Section 3: Payment Method Tabs (Bank Transfer & PayPal) */}
               <div className="space-y-3">
                 <label className="font-extrabold text-slate-200 uppercase tracking-wider text-[11px]">
                   3. Selecciona Método de Pago
@@ -953,9 +888,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                     <Building2 className="h-5 w-5 text-amber-400" />
                     <span className="text-xs font-black">Transferencia Bancaria RD$</span>
                     <span className="text-[10px] text-slate-400">Banreservas, Popular, BHD, Qik</span>
-                    <span className="text-[9px] font-bold text-amber-400/80 bg-amber-400/10 px-2 py-0.5 rounded-full">
-                      Aprobación Manual en /admin
-                    </span>
                   </button>
 
                   <button
@@ -973,13 +905,9 @@ export const BidModal: React.FC<BidModalProps> = ({
                     </div>
                     <span className="text-xs font-black">PayPal / Tarjeta USD</span>
                     <span className="text-[10px] text-slate-400">Cobro Instantáneo Automatizado</span>
-                    <span className="text-[9px] font-bold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-full">
-                      Subida al Ranking Inmediata
-                    </span>
                   </button>
                 </div>
 
-                {/* Sub-panel 1: Bank Transfer Details (Standard Dominican Flow) */}
                 {paymentMethod === 'bank_transfer' && currentSelectedBank && (
                   <div className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.02] p-4">
                     <div>
@@ -1002,24 +930,18 @@ export const BidModal: React.FC<BidModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Bank Account Info Card with Instant Copy */}
                     <div className="rounded-2xl border border-amber-500/20 bg-black/50 p-4 space-y-2.5">
                       <div className="flex items-center justify-between text-xs font-bold text-white">
                         <span className="flex items-center gap-2">
                           <Building2 className="h-4 w-4 text-amber-400" />
                           {currentSelectedBank.name}
                         </span>
-                        <span className="text-[10px] rounded-full bg-amber-400/20 border border-amber-400/30 px-2 py-0.5 text-amber-300 font-bold">
-                          {currentSelectedBank.badge}
-                        </span>
                       </div>
-
                       <div className="flex items-center justify-between border-t border-white/10 pt-2 font-mono text-sm">
                         <div>
                           <span className="text-[10px] text-slate-400 block font-sans">No. de Cuenta Oficial:</span>
                           <span className="font-black text-amber-400 tracking-wider">{currentSelectedBank.accountNumber}</span>
                         </div>
-
                         <button
                           type="button"
                           onClick={() => handleCopy(currentSelectedBank.accountNumber, currentSelectedBank.id)}
@@ -1029,14 +951,8 @@ export const BidModal: React.FC<BidModalProps> = ({
                           <span>{copiedBankId === currentSelectedBank.id ? '¡Copiado!' : 'Copiar Cuenta'}</span>
                         </button>
                       </div>
-
-                      <div className="text-[11px] text-slate-300 pt-1 space-y-1">
-                        <div>Titular: <span className="text-white font-bold">{currentSelectedBank.accountHolder}</span></div>
-                        <div>RNC / Cédula: <span className="text-white font-bold">{currentSelectedBank.rnc}</span> • Tipo: <span className="text-amber-300">{currentSelectedBank.accountType}</span></div>
-                      </div>
                     </div>
 
-                    {/* Reference Number & 100% Full Voucher Upload with Live Preview */}
                     <div className="space-y-3 pt-2 border-t border-white/10">
                       <div>
                         <label className="text-[11px] text-slate-300 font-bold">
@@ -1074,7 +990,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                           >
                             <Upload className="h-6 w-6 text-amber-400" />
                             <span className="text-xs font-bold text-white">Subir Foto o Captura de Transferencia</span>
-                            <span className="text-[10px] text-slate-400">Soporta fotos de Banreservas, Popular, BHD o Qik</span>
                           </button>
                         ) : (
                           <div className="mt-2 rounded-2xl border border-emerald-500/40 bg-emerald-950/20 p-3 flex items-center gap-3">
@@ -1087,11 +1002,7 @@ export const BidModal: React.FC<BidModalProps> = ({
                               <span className="text-xs font-bold text-white block truncate">
                                 {receiptFileName || 'Comprobante Listo para Enviar'}
                               </span>
-                              <span className="text-[11px] text-emerald-300 font-medium block">
-                                ✓ Archivo listo para subirse 100% a Cloud SQL
-                              </span>
                             </div>
-
                             <button
                               type="button"
                               onClick={() => {
@@ -1100,7 +1011,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                                 setReceiptFileSize('');
                               }}
                               className="rounded-xl p-2 text-slate-400 hover:bg-red-500/20 hover:text-red-400 transition-colors"
-                              title="Eliminar comprobante"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -1109,30 +1019,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                       </div>
                     </div>
 
-                    {/* TopRD.do Content Policy Agreement */}
-                    <div className="rounded-xl border border-white/10 bg-black/40 p-3 text-[11px] space-y-2">
-                      <div className="flex items-start gap-2">
-                        <input
-                          type="checkbox"
-                          id="policyCheck"
-                          checked={policyAccepted}
-                          onChange={(e) => setPolicyAccepted(e.target.checked)}
-                          className="mt-0.5 rounded border-white/20 text-amber-400 focus:ring-0 cursor-pointer"
-                        />
-                        <label htmlFor="policyCheck" className="text-slate-300 leading-snug cursor-pointer">
-                          Declaro que la imagen y nombre del participante cumplen con las <strong>Políticas de Publicación de TopRD.do</strong> (contenido libre de ofensas, fraudes o derechos no autorizados).
-                        </label>
-                      </div>
-                    </div>
-
-                    <div className="text-[11px] text-amber-300/90 flex items-center gap-2 bg-amber-500/10 border border-amber-500/20 p-3 rounded-xl">
-                      <Clock className="h-4 w-4 text-amber-400 shrink-0" />
-                      <span>
-                        <strong>Nota de Seguridad:</strong> La puja se registrará como <em>Pendiente</em>. El Superadmin la auditará desde <code>/admin</code> para publicarla en el ranking.
-                      </span>
-                    </div>
-
-                    {/* Submit Bank Transfer Button */}
                     <div className="pt-2">
                       <button
                         type="submit"
@@ -1140,7 +1026,7 @@ export const BidModal: React.FC<BidModalProps> = ({
                         className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 px-6 py-4 font-black text-slate-950 text-sm sm:text-base shadow-[0_10px_35px_rgba(245,158,11,0.4)] ring-2 ring-white/30 hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
                       >
                         {loading ? (
-                          <span>Guardando Comprobante 100% en Base de Datos...</span>
+                          <span>Guardando Comprobante...</span>
                         ) : (
                           <>
                             <Building2 className="h-5 w-5 fill-slate-950" />
@@ -1149,11 +1035,9 @@ export const BidModal: React.FC<BidModalProps> = ({
                         )}
                       </button>
                     </div>
-
                   </div>
                 )}
 
-                {/* Sub-panel 2: PayPal Official Integration */}
                 {paymentMethod === 'paypal' && (
                   <div className="space-y-4 rounded-2xl border border-sky-500/30 bg-sky-950/20 p-4">
                     <div className="text-center space-y-1">
@@ -1161,59 +1045,8 @@ export const BidModal: React.FC<BidModalProps> = ({
                         <ShieldCheck className="h-4 w-4 text-sky-400" />
                         <span>Pago Automatizado & Directo vía PayPal</span>
                       </div>
-                      <p className="text-xs text-slate-300">
-                        Monto a procesar: <span className="font-bold text-sky-300 font-mono">${usdEquivalent} USD</span> ({formatDOP(amountDop)} DOP).
-                      </p>
-                      <p className="text-[11px] text-emerald-400 font-semibold">
-                        ✓ Pagos recibidos directamente en la cuenta oficial de PayPal de TopRD.do.
-                      </p>
                     </div>
 
-                    {/* Official PayPal Receiver Account Card */}
-                    <div className="rounded-2xl border border-sky-400/30 bg-black/60 p-3.5 space-y-2 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-slate-400 font-medium">Cuenta Oficial de Cobros PayPal:</span>
-                        <span className="rounded-full bg-sky-400/20 px-2 py-0.5 text-[10px] font-black text-sky-300 border border-sky-400/30">
-                          Receptor Verificado
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between bg-sky-950/40 p-2.5 rounded-xl border border-sky-400/20">
-                        <span className="font-mono font-bold text-white text-sm select-all">
-                          {OFFICIAL_PAYPAL_EMAIL}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(OFFICIAL_PAYPAL_EMAIL);
-                            sounds.playDing();
-                            setCopiedBankId('paypal-email');
-                            setTimeout(() => setCopiedBankId(null), 2000);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-400/10 px-2.5 py-1 text-xs font-bold text-sky-300 hover:bg-sky-400/20 cursor-pointer transition-colors"
-                        >
-                          {copiedBankId === 'paypal-email' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                          <span>{copiedBankId === 'paypal-email' ? '¡Copiado!' : 'Copiar Correo'}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* TopRD.do Content Policy Agreement */}
-                    <div className="rounded-xl border border-white/10 bg-black/40 p-3 text-[11px] space-y-2">
-                      <div className="flex items-start gap-2">
-                        <input
-                          type="checkbox"
-                          id="policyCheckPayPal"
-                          checked={policyAccepted}
-                          onChange={(e) => setPolicyAccepted(e.target.checked)}
-                          className="mt-0.5 rounded border-white/20 text-sky-400 focus:ring-0 cursor-pointer"
-                        />
-                        <label htmlFor="policyCheckPayPal" className="text-slate-300 leading-snug cursor-pointer">
-                          Declaro que la imagen y datos del participante cumplen con las <strong>Políticas de Publicación de TopRD.do</strong>.
-                        </label>
-                      </div>
-                    </div>
-
-                    {/* PayPal Live Buttons */}
                     <div className="max-w-md mx-auto pt-1">
                       <PayPalButtons
                         style={{ layout: "vertical", shape: "pill", color: "gold", height: 44 }}
@@ -1222,10 +1055,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                           if (profileMode === 'new' && !name.trim()) {
                             setError('Por favor escribe el nombre de la marca o participante antes de pagar con PayPal.');
                             throw new Error('Nombre de participante requerido');
-                          }
-                          if (!policyAccepted) {
-                            setError('Debes aceptar las políticas de TopRD.do.');
-                            throw new Error('Políticas no aceptadas');
                           }
                           setError(null);
                           return actions.order.create({
@@ -1246,8 +1075,6 @@ export const BidModal: React.FC<BidModalProps> = ({
                             const details = await actions.order.capture();
                             if (details.status === 'COMPLETED') {
                               await handlePayPalSuccess(details);
-                            } else {
-                              setError('La transacción no fue completada por PayPal.');
                             }
                           }
                         }}
@@ -1255,25 +1082,14 @@ export const BidModal: React.FC<BidModalProps> = ({
                           console.error("PayPal Error:", err);
                           setError("Hubo un error con PayPal. Verifica tu saldo/tarjeta o utiliza Transferencia Bancaria RD$.");
                         }}
-                        onCancel={() => {
-                          setError("Transacción cancelada. No se ha realizado ningún cobro.");
-                        }}
                       />
                     </div>
-
-                    <div className="text-[10px] text-center text-slate-400 flex items-center justify-center gap-1">
-                      <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
-                      <span>Cifrado SSL 256-bit y pagos protegidos a {OFFICIAL_PAYPAL_EMAIL}</span>
-                    </div>
-
                   </div>
                 )}
-
               </div>
 
             </form>
           )}
-
         </div>
       </div>
     </PayPalScriptProvider>
