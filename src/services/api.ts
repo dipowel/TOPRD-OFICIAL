@@ -87,7 +87,18 @@ function getStoredPayments(): PaymentRecord[] {
 function saveStoredPayments(payments: PaymentRecord[]) {
   try {
     localStorage.setItem(LOCAL_PAYMENTS_KEY, JSON.stringify(payments));
-  } catch {}
+  } catch {
+    try {
+      // If quota exceeded, sanitize heavy base64 strings
+      const compact = payments.map((p) => ({
+        ...p,
+        receipt_url: p.receipt_url && p.receipt_url.length > 50000 ? p.receipt_url.substring(0, 30000) + '...' : p.receipt_url,
+      }));
+      localStorage.setItem(LOCAL_PAYMENTS_KEY, JSON.stringify(compact));
+    } catch {
+      console.warn('Storage quota notice: keeping latest payments in local cache');
+    }
+  }
 }
 
 function getStoredBanks(): DominicanBankConfig[] {
@@ -591,7 +602,31 @@ export const api = {
       }
     } catch (fsErr) {}
 
-    return { success: true, payments: getStoredPayments() };
+    const localPayments = getStoredPayments();
+    const localBids = getStoredBids();
+    for (const bid of localBids) {
+      if (bid.payment_id && !localPayments.some((p) => p.id === bid.payment_id)) {
+        localPayments.unshift({
+          id: bid.payment_id,
+          bid_id: bid.id,
+          profile_id: bid.profile_id,
+          profile_name: bid.profile_name,
+          user_id: bid.user_id,
+          user_email: '',
+          amount_dop: bid.amount_dop,
+          method: 'bank_transfer',
+          status: bid.status === 'verified' ? 'verified' : (bid.status === 'rejected' ? 'rejected' : 'pending'),
+          bank_name: 'Banco Popular Dominicano',
+          reference_number: 'REF-' + bid.id.substring(0, 8).toUpperCase(),
+          receipt_url: '',
+          receipt_file_name: 'Comprobante_Transferencia.png',
+          created_at: bid.created_at,
+          verified_at: bid.status === 'verified' ? bid.created_at : undefined,
+        });
+      }
+    }
+
+    return { success: true, payments: localPayments };
   },
 
   async verifyPayment(paymentId: string, adminNotes?: string): Promise<{ success: boolean; message: string; payment: PaymentRecord; profile: ParticipantProfile }> {

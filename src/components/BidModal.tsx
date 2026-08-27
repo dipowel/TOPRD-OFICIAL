@@ -278,7 +278,7 @@ export const BidModal: React.FC<BidModalProps> = ({
       setReceiptFileName(file.name);
 
       try {
-        const compressed = await compressImageFile(file, 1200, 1200, 0.8);
+        const compressed = await compressImageFile(file, 800, 800, 0.65);
         setReceiptDataUrl(compressed);
       } catch {
         const reader = new FileReader();
