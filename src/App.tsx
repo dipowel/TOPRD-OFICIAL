@@ -166,10 +166,12 @@ export default function App() {
     }
   }, [likedIds]);
 
-  // Fetch rankings from server with seamless resilient data
-  const loadRankings = useCallback(async (cat: CategoryId = activeCategory) => {
-    setLoading(true);
-    setError(null);
+  // Fetch rankings from server with seamless real-time syncing
+  const loadRankings = useCallback(async (cat: CategoryId = activeCategory, silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const data = await api.getRankings(cat);
       setRankingsData(data);
@@ -177,14 +179,26 @@ export default function App() {
         setAllProfiles(data.rankings || []);
       }
     } catch (err: any) {
-      console.warn('Rankings sync notice:', err);
+      if (!silent) {
+        console.warn('Rankings sync notice:', err);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [activeCategory]);
 
   useEffect(() => {
-    loadRankings(activeCategory);
+    // Initial fetch on mount or category switch
+    loadRankings(activeCategory, false);
+
+    // Real-time polling every 5 seconds to sync global database bids live
+    const interval = setInterval(() => {
+      loadRankings(activeCategory, true);
+    }, 5000);
+
+    return () => clearInterval(interval);
   }, [activeCategory, loadRankings]);
 
   // Fetch all profiles on mount to populate existing list in bid modal

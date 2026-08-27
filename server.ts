@@ -134,23 +134,21 @@ async function startServer() {
     });
   });
 
-  // --- 1. RANKINGS & PROFILES (From PostgreSQL - 100% Público y Sincronizado) ---
-  app.get(['/api/rankings', '/api/participants'], async (req, res) => {
+  // --- 1. RANKINGS & PROFILES (From PostgreSQL) ---
+  // Pure public endpoint GET /api/participants: Returns all participants with active approved rankings (> 0 DOP)
+  app.get('/api/participants', async (req, res) => {
     try {
       const category = (req.query.category as string) || 'all';
 
-      const baseQuery = db.select().from(participantProfiles);
-
       const rawProfiles = category && category !== 'all'
-        ? await baseQuery
-            .where(
-              and(
-                eq(participantProfiles.category, category),
-                sql`${participantProfiles.currentBidDop} > 0`
-              )
-            )
+        ? await db
+            .select()
+            .from(participantProfiles)
+            .where(and(eq(participantProfiles.category, category), sql`${participantProfiles.currentBidDop} > 0`))
             .orderBy(desc(participantProfiles.currentBidDop), desc(participantProfiles.createdAt))
-        : await baseQuery
+        : await db
+            .select()
+            .from(participantProfiles)
             .where(sql`${participantProfiles.currentBidDop} > 0`)
             .orderBy(desc(participantProfiles.currentBidDop), desc(participantProfiles.createdAt));
 
@@ -169,11 +167,58 @@ async function startServer() {
         reviews_count: p.reviewsCount || 0,
         is_verified: p.isVerified,
         current_bid_dop: p.currentBidDop || 0,
-        amount_dop: p.currentBidDop || 0,
         user_id: p.userId,
         created_at: p.createdAt ? p.createdAt.toISOString() : new Date().toISOString(),
         position: idx + 1,
-        rank: idx + 1,
+      }));
+
+      res.json({
+        success: true,
+        category,
+        totalCount: ranked.length,
+        participants: ranked,
+        rankings: ranked,
+      });
+    } catch (err: any) {
+      console.error('Error fetching participants from PostgreSQL:', err);
+      res.status(500).json({ success: false, error: 'Error al consultar participantes' });
+    }
+  });
+
+  app.get('/api/rankings', async (req, res) => {
+    try {
+      const category = (req.query.category as string) || 'all';
+
+      const rawProfiles = category && category !== 'all'
+        ? await db
+            .select()
+            .from(participantProfiles)
+            .where(and(eq(participantProfiles.category, category), sql`${participantProfiles.currentBidDop} > 0`))
+            .orderBy(desc(participantProfiles.currentBidDop), desc(participantProfiles.createdAt))
+        : await db
+            .select()
+            .from(participantProfiles)
+            .where(sql`${participantProfiles.currentBidDop} > 0`)
+            .orderBy(desc(participantProfiles.currentBidDop), desc(participantProfiles.createdAt));
+
+      const ranked = rawProfiles.map((p, idx) => ({
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        category: p.category,
+        description: p.description,
+        image_url: p.imageUrl,
+        whatsapp: p.whatsapp,
+        instagram: p.instagram,
+        website: p.website,
+        location: p.location || 'Santo Domingo',
+        rating: Number(p.rating) || 5.0,
+        reviews_count: p.reviewsCount || 0,
+        is_verified: p.isVerified,
+        current_bid_dop: p.currentBidDop || 0,
+        user_id: p.userId,
+        created_at: p.createdAt ? p.createdAt.toISOString() : new Date().toISOString(),
+        position: idx + 1,
       }));
 
       // Get highest bid
@@ -182,11 +227,6 @@ async function startServer() {
 
       // Auto-check and rotate auction round if expired
       const { currentRound: activeRound } = await checkAndRotateAuctionRound();
-
-      // Headers para evitar caché y garantizar datos frescos a nuevos visitantes
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-      res.setHeader('Pragma', 'no-cache');
-      res.setHeader('Expires', '0');
 
       res.json({
         success: true,
@@ -198,12 +238,12 @@ async function startServer() {
           roundId: activeRound.id,
           title: activeRound.title,
           category: activeRound.category,
-          endsAt: activeRound.endsAt ? activeRound.endsAt.toISOString() : new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
+          endsAt: activeRound.endsAt ? activeRound.endsAt.toISOString() : new Date(Date.now() + 1000 * 60 * 60 * 24 * 7).toISOString(),
           isActive: activeRound.isActive,
-          minIncrementDop: activeRound.minIncrementDop,
+          minIncrementDop: activeRound.minIncrementDop || 100,
         } : {
           roundId: 'round-1',
-          title: 'Subasta de Visibilidad Semanal — Ronda Oficial #1',
+          title: 'Subasta de Visibilidad Semanal — Ronda #1',
           category: 'all',
           endsAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 7).toISOString(),
           isActive: true,
@@ -325,9 +365,11 @@ async function startServer() {
           .limit(1);
 
         if (existingBySlug) {
+          // If the profile with this exact slug already exists, use it instead of failing
           targetProfile = existingBySlug;
           profileId = existingBySlug.id;
         } else {
+          // Generate unique slug with timestamp fallback if necessary
           const uniqueSlug = baseSlug;
 
           const [created] = await db
@@ -345,7 +387,7 @@ async function startServer() {
               location: location || 'Santo Domingo',
               rating: '5.00',
               reviewsCount: 1,
-              isVerified: true,
+              isVerified: false,
               currentBidDop: 0,
               userId: user_id,
             })
@@ -388,6 +430,7 @@ async function startServer() {
         })
         .returning();
 
+      // STRICT POLICY: Do NOT update currentBidDop until Superadmin approves in Admin Panel
       res.json({
         success: true,
         message: 'Comprobante recibido con éxito. Tu puja ha sido registrada en estado PENDIENTE y será verificada por el Superadmin desde el panel de control antes de publicarse en el ranking.',
@@ -405,10 +448,16 @@ async function startServer() {
   // POST /api/admin/reset-rankings-zero: Admin deletes demo posts and resets bids/profiles to 0 DOP
   app.post('/api/admin/reset-rankings-zero', requireAdmin, async (req: AuthRequest, res) => {
     try {
+      // 1. Delete all bids
       await db.delete(bids);
+
+      // 2. Delete all participant profiles
       await db.delete(participantProfiles);
+
+      // 3. Delete past demo winners
       await db.delete(auctionWinners);
 
+      // 4. Deactivate and reset auction round to clean Ronda #1
       await db.update(auctionRounds).set({ isActive: false });
       const newRoundId = `round-1-${Date.now()}`;
       await db.insert(auctionRounds).values({
@@ -421,6 +470,7 @@ async function startServer() {
         minIncrementDop: 25,
       });
 
+      // Clear cookies from response
       res.clearCookie('session');
       res.clearCookie('token');
       res.clearCookie('toprd_user');
@@ -573,7 +623,7 @@ async function startServer() {
           .orderBy(desc(bids.amountDop))
           .limit(1);
 
-        const newAmount = highestRemaining ? highestRemaining.amountDop : 1000;
+        const newAmount = highestRemaining ? highestRemaining.amountDop : 0;
         await db
           .update(participantProfiles)
           .set({
@@ -887,8 +937,9 @@ async function startServer() {
         })
         .returning();
 
-      // 3. If resetRankings is requested: Reset all participant bids to baseline
+      // 3. If resetRankings is requested: Reset all participant bids to baseline (1,000 DOP or 0)
       if (resetRankings) {
+        // Reset base bids so the competition begins completely fresh from #1
         await db
           .update(participantProfiles)
           .set({
@@ -929,6 +980,7 @@ async function startServer() {
         userConditions.push(inArray(bids.id, bidIdsList));
       }
 
+      // If user is completely anonymous / has no identity & no bid IDs passed, return empty list
       if (userConditions.length === 0) {
         return res.json({
           success: true,
@@ -1031,13 +1083,17 @@ async function startServer() {
     }
   });
 
-  // Dynamic Open Graph (OG) HTML generator helper
+  // --- Dynamic Open Graph (OG) HTML generator helper ---
   const generateDynamicOgHtml = (templateHtml: string, ogData: { title: string; description: string; imageUrl: string; url: string }) => {
     let result = templateHtml;
+    // Replace or inject title
     result = result.replace(/<title>.*?<\/title>/gi, `<title>${ogData.title}</title>`);
+    
+    // Replace og meta tags
     result = result.replace(/<meta property="og:title" content=".*?" \/>/gi, `<meta property="og:title" content="${ogData.title}" />`);
     result = result.replace(/<meta property="og:description" content=".*?" \/>/gi, `<meta property="og:description" content="${ogData.description}" />`);
     
+    // Ensure og:image & og:url exist
     if (result.includes('<meta property="og:image"')) {
       result = result.replace(/<meta property="og:image" content=".*?" \/>/gi, `<meta property="og:image" content="${ogData.imageUrl}" />`);
     } else {
@@ -1059,6 +1115,7 @@ async function startServer() {
 
       if (!profile) return next();
 
+      // Find position in category
       const rankedProfiles = await db
         .select()
         .from(participantProfiles)
@@ -1095,7 +1152,7 @@ async function startServer() {
     }
   });
 
-  // Terms Route (/terminos)
+  // Terms Route (/terminos): Server metadata
   app.get('/terminos', async (req, res, next) => {
     try {
       const title = 'Términos, Reglas y Descargo de Responsabilidad — TopRD.do 🇩🇴';
