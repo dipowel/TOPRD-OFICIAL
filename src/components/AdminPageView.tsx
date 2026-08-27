@@ -717,20 +717,32 @@ export const AdminPageView: React.FC<AdminPageViewProps> = ({ onBackToApp }) => 
 
                         {/* If already verified */}
                         {isVerified && (
-                          <div className="flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/20">
-                            <CheckCircle2 className="h-4 w-4" />
-                            <span>Ranking Asignado</span>
+                          <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/20">
+                              <CheckCircle2 className="h-4 w-4" />
+                              <span>Ranking Activo</span>
+                            </div>
+                            <button
+                              onClick={() => handleReject(item.id)}
+                              disabled={actionLoading === item.id}
+                              className="flex items-center gap-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                              title="Revocar aprobación y quitar del ranking"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              <span className="hidden sm:inline">Revocar</span>
+                            </button>
                           </div>
                         )}
 
-                        {/* Delete auction/bid button with X */}
+                        {/* Delete auction/bid button */}
                         <button
                           onClick={() => handleDeletePayment(item.id, item.profile_name || 'Participante', item.amount_dop)}
                           disabled={actionLoading === item.id}
-                          className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 hover:text-red-300 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-                          title="Eliminar esta subasta / puja"
+                          className="flex items-center gap-1 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 hover:text-red-300 px-2.5 py-1.5 text-xs font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                          title="Eliminar permanentemente esta puja"
                         >
-                          <X className="h-4 w-4" />
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Eliminar</span>
                         </button>
                       </div>
 

@@ -142,6 +142,19 @@ function getEndpointUrl(endpoint: string): string {
   return `${base}${cleanEndpoint}`;
 }
 
+async function fetchWithFastTimeout(url: string, options: RequestInit = {}, timeoutMs = 1500): Promise<Response> {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    clearTimeout(id);
+    return response;
+  } catch (err) {
+    clearTimeout(id);
+    throw err;
+  }
+}
+
 async function getAuthHeaders(): Promise<HeadersInit> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -159,10 +172,10 @@ async function getAuthHeaders(): Promise<HeadersInit> {
 
 export const api = {
   async getRankings(category: string = 'all'): Promise<RankingsResponse> {
-    // 1. Try Express backend API
+    // 1. Try Express backend API (with fast timeout)
     try {
       const headers = await getAuthHeaders();
-      const res = await fetch(getEndpointUrl(`/api/rankings?category=${encodeURIComponent(category)}`), { headers });
+      const res = await fetchWithFastTimeout(getEndpointUrl(`/api/rankings?category=${encodeURIComponent(category)}`), { headers });
       if (res.ok) {
         const data = await res.json();
         if (data && data.success && Array.isArray(data.rankings)) {
@@ -171,7 +184,7 @@ export const api = {
         }
       }
     } catch (err) {
-      console.warn('Backend rankings notice:', err);
+      // Backend not running or timeout -> seamlessly proceed to Firestore
     }
 
     // 2. Try Firestore for multi-device cross-domain sync (Vercel, external devices)
@@ -720,17 +733,49 @@ export const api = {
   async deletePayment(paymentId: string): Promise<{ success: boolean; message: string }> {
     try {
       const headers = await getAuthHeaders();
-      const res = await fetch(getEndpointUrl(`/api/admin/payments/${encodeURIComponent(paymentId)}`), {
+      const res = await fetchWithFastTimeout(getEndpointUrl(`/api/admin/payments/${encodeURIComponent(paymentId)}`), {
         method: 'DELETE',
         headers,
       });
-      if (res.ok) return await res.json();
+      if (res.ok) {
+        const data = await res.json();
+        await firestoreSync.deletePayment(paymentId);
+        return data;
+      }
     } catch (err) {}
 
+    // Synchronize Firestore and Local State
+    await firestoreSync.deletePayment(paymentId);
+
     let payments = getStoredPayments();
+    const targetPayment = payments.find((p) => p.id === paymentId);
     payments = payments.filter((p) => p.id !== paymentId);
     saveStoredPayments(payments);
-    return { success: true, message: 'Registro eliminado' };
+
+    // If payment was tied to a profile, update or reset its ranking in Firestore
+    if (targetPayment && targetPayment.profile_id) {
+      const remainingVerified = payments.filter(
+        (p) => p.profile_id === targetPayment.profile_id && p.status === 'verified'
+      );
+      const newHighestBid = remainingVerified.reduce((max, curr) => Math.max(max, curr.amount_dop || 0), 0);
+
+      const profiles = getStoredProfiles();
+      const prof = profiles.find((p) => p.id === targetPayment.profile_id);
+      if (prof) {
+        prof.current_bid_dop = newHighestBid;
+        prof.is_verified = newHighestBid > 0;
+        saveStoredProfiles(profiles);
+        await firestoreSync.saveProfile(prof);
+      }
+    }
+
+    if (targetPayment && targetPayment.bid_id) {
+      let bids = getStoredBids();
+      bids = bids.filter((b) => b.id !== targetPayment.bid_id);
+      saveStoredBids(bids);
+    }
+
+    return { success: true, message: 'Puja y comprobante eliminados exitosamente de la base de datos.' };
   },
 
   async getUserBids(userId?: string, bidIds?: string[]): Promise<{ success: boolean; bids: any[] }> {

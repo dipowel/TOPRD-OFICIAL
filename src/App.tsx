@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ParticipantProfile, CategoryId, MainTabType, AuctionRoundConfig } from './types';
 import { api, RankingsResponse } from './services/api';
+import { firestoreSync } from './services/firestoreSync';
 import { Navbar } from './components/Navbar';
 import { CategoryTabs } from './components/CategoryTabs';
 import { Leaderboard } from './components/Leaderboard';
@@ -189,11 +190,47 @@ export default function App() {
     }
   }, [activeCategory]);
 
+  // Real-time Firestore Profile Subscription (Instantly updates for all users, incognito & cross-device)
+  useEffect(() => {
+    const unsub = firestoreSync.subscribeProfiles((liveProfiles) => {
+      if (liveProfiles && liveProfiles.length > 0) {
+        setAllProfiles(liveProfiles);
+        let filtered = activeCategory === 'all' ? liveProfiles : liveProfiles.filter((p) => p.category === activeCategory);
+        filtered = filtered.filter((p) => (p.current_bid_dop || 0) > 0);
+        filtered.sort((a, b) => (b.current_bid_dop || 0) - (a.current_bid_dop || 0));
+        filtered = filtered.map((p, idx) => ({ ...p, position: idx + 1 }));
+
+        const highestBid = filtered.length > 0 ? (filtered[0].current_bid_dop || 0) : 0;
+        const minNextBid = highestBid > 0 ? highestBid + 100 : 100;
+
+        setRankingsData({
+          success: true,
+          category: activeCategory,
+          totalCount: filtered.length,
+          highestBid,
+          minNextBid,
+          round: {
+            roundId: 'round-current',
+            title: 'Subasta de Visibilidad Semanal — Ronda #103',
+            category: activeCategory,
+            endsAt: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString(),
+            isActive: true,
+            minIncrementDop: 100,
+          },
+          rankings: filtered,
+        });
+        setLoading(false);
+      }
+    });
+
+    return () => unsub();
+  }, [activeCategory]);
+
   useEffect(() => {
     // Initial fetch on mount or category switch
     loadRankings(activeCategory, false);
 
-    // Real-time polling every 5 seconds to sync global database bids live
+    // Fallback polling every 5 seconds to sync global database bids live
     const interval = setInterval(() => {
       loadRankings(activeCategory, true);
     }, 5000);
