@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { firestoreSync } from '../services/firestoreSync';
 import { PaymentRecord, DominicanBankConfig, AuctionRoundConfig } from '../types';
 import { formatDOP, timeAgo, clearAllAppCookiesAndStorage } from '../utils/helpers';
 import { sounds } from '../utils/audio';
@@ -89,6 +90,14 @@ export const AdminPageView: React.FC<AdminPageViewProps> = ({ onBackToApp }) => 
   useEffect(() => {
     if (isAdmin) {
       loadData();
+      const unsub = firestoreSync.subscribePayments((livePayments) => {
+        if (livePayments && livePayments.length > 0) {
+          setPayments(livePayments);
+        }
+      });
+      return () => {
+        if (typeof unsub === 'function') unsub();
+      };
     }
   }, [isAdmin]);
 
