@@ -25,15 +25,22 @@ export const COLLECTIONS = {
   WINNERS: 'hall_of_fame',
 };
 
+function withTimeout<T>(promise: Promise<T>, ms: number = 2000): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('Firestore operation timeout')), ms)),
+  ]);
+}
+
 export const firestoreSync = {
   // Sync initial data if collection is empty
   async seedInitialFirestoreData() {
     try {
-      const snap = await getDocs(collection(firestore, COLLECTIONS.BANKS));
+      const snap = await withTimeout(getDocs(collection(firestore, COLLECTIONS.BANKS)), 1500);
       if (snap.empty) {
         console.log('Seeding initial Dominican bank accounts to Firestore...');
         for (const bank of INITIAL_BANKS) {
-          await setDoc(doc(firestore, COLLECTIONS.BANKS, bank.id), bank);
+          withTimeout(setDoc(doc(firestore, COLLECTIONS.BANKS, bank.id), bank), 1500).catch(() => {});
         }
       }
     } catch (err) {
@@ -44,7 +51,7 @@ export const firestoreSync = {
   // Save or update participant profile
   async saveProfile(profile: ParticipantProfile) {
     try {
-      await setDoc(doc(firestore, COLLECTIONS.PROFILES, profile.id), profile, { merge: true });
+      await withTimeout(setDoc(doc(firestore, COLLECTIONS.PROFILES, profile.id), profile, { merge: true }), 2000);
     } catch (err) {
       console.warn('Firestore profile save notice:', err);
     }
@@ -53,16 +60,22 @@ export const firestoreSync = {
   // Save new bid record
   async saveBid(bid: BidRecord) {
     try {
-      await setDoc(doc(firestore, COLLECTIONS.BIDS, bid.id), bid, { merge: true });
+      await withTimeout(setDoc(doc(firestore, COLLECTIONS.BIDS, bid.id), bid, { merge: true }), 2000);
     } catch (err) {
       console.warn('Firestore bid save notice:', err);
     }
   },
 
-  // Save payment record
+  // Save payment record (with thumbnail or clean receipt)
   async savePayment(payment: PaymentRecord) {
     try {
-      await setDoc(doc(firestore, COLLECTIONS.PAYMENTS, payment.id), payment, { merge: true });
+      // Store clean payment record
+      const cleanPayment = { ...payment };
+      // If receipt is huge data URL, store reference or sanitized version in Firestore to prevent doc size issues
+      if (cleanPayment.receipt_url && cleanPayment.receipt_url.length > 200000) {
+        cleanPayment.receipt_url = cleanPayment.receipt_url.substring(0, 50000) + '...[COMPRESSED]';
+      }
+      await withTimeout(setDoc(doc(firestore, COLLECTIONS.PAYMENTS, payment.id), cleanPayment, { merge: true }), 2000);
     } catch (err) {
       console.warn('Firestore payment save notice:', err);
     }
@@ -71,7 +84,7 @@ export const firestoreSync = {
   // Update bid status
   async updateBidStatus(bidId: string, status: 'verified' | 'rejected') {
     try {
-      await updateDoc(doc(firestore, COLLECTIONS.BIDS, bidId), { status });
+      await withTimeout(updateDoc(doc(firestore, COLLECTIONS.BIDS, bidId), { status }), 2000);
     } catch (err) {
       console.warn('Firestore update bid notice:', err);
     }
@@ -80,10 +93,10 @@ export const firestoreSync = {
   // Update payment status
   async updatePaymentStatus(paymentId: string, status: 'verified' | 'rejected') {
     try {
-      await updateDoc(doc(firestore, COLLECTIONS.PAYMENTS, paymentId), { 
+      await withTimeout(updateDoc(doc(firestore, COLLECTIONS.PAYMENTS, paymentId), { 
         status, 
         verified_at: new Date().toISOString() 
-      });
+      }), 2000);
     } catch (err) {
       console.warn('Firestore update payment notice:', err);
     }
@@ -92,7 +105,7 @@ export const firestoreSync = {
   // Delete profile
   async deleteProfile(profileId: string) {
     try {
-      await deleteDoc(doc(firestore, COLLECTIONS.PROFILES, profileId));
+      await withTimeout(deleteDoc(doc(firestore, COLLECTIONS.PROFILES, profileId)), 2000);
     } catch (err) {
       console.warn('Firestore delete profile notice:', err);
     }
@@ -101,7 +114,7 @@ export const firestoreSync = {
   // Save bank configuration
   async saveBank(bank: DominicanBankConfig) {
     try {
-      await setDoc(doc(firestore, COLLECTIONS.BANKS, bank.id), bank, { merge: true });
+      await withTimeout(setDoc(doc(firestore, COLLECTIONS.BANKS, bank.id), bank, { merge: true }), 2000);
     } catch (err) {
       console.warn('Firestore bank save notice:', err);
     }
@@ -110,7 +123,7 @@ export const firestoreSync = {
   // Save round configuration
   async saveRound(round: AuctionRoundConfig) {
     try {
-      await setDoc(doc(firestore, COLLECTIONS.CONFIG, 'current_round'), round, { merge: true });
+      await withTimeout(setDoc(doc(firestore, COLLECTIONS.CONFIG, 'current_round'), round, { merge: true }), 2000);
     } catch (err) {
       console.warn('Firestore round save notice:', err);
     }
@@ -119,7 +132,7 @@ export const firestoreSync = {
   // Fetch all profiles from Firestore
   async fetchProfiles(): Promise<ParticipantProfile[] | null> {
     try {
-      const snap = await getDocs(collection(firestore, COLLECTIONS.PROFILES));
+      const snap = await withTimeout(getDocs(collection(firestore, COLLECTIONS.PROFILES)), 2000);
       if (!snap.empty) {
         return snap.docs.map((d) => d.data() as ParticipantProfile);
       }
@@ -132,7 +145,7 @@ export const firestoreSync = {
   // Fetch all bids from Firestore
   async fetchBids(): Promise<BidRecord[] | null> {
     try {
-      const snap = await getDocs(collection(firestore, COLLECTIONS.BIDS));
+      const snap = await withTimeout(getDocs(collection(firestore, COLLECTIONS.BIDS)), 2000);
       if (!snap.empty) {
         return snap.docs.map((d) => d.data() as BidRecord);
       }
@@ -145,7 +158,7 @@ export const firestoreSync = {
   // Fetch all payments from Firestore
   async fetchPayments(): Promise<PaymentRecord[] | null> {
     try {
-      const snap = await getDocs(collection(firestore, COLLECTIONS.PAYMENTS));
+      const snap = await withTimeout(getDocs(collection(firestore, COLLECTIONS.PAYMENTS)), 2000);
       if (!snap.empty) {
         return snap.docs.map((d) => d.data() as PaymentRecord);
       }
@@ -158,7 +171,7 @@ export const firestoreSync = {
   // Fetch all banks from Firestore
   async fetchBanks(): Promise<DominicanBankConfig[] | null> {
     try {
-      const snap = await getDocs(collection(firestore, COLLECTIONS.BANKS));
+      const snap = await withTimeout(getDocs(collection(firestore, COLLECTIONS.BANKS)), 2000);
       if (!snap.empty) {
         return snap.docs.map((d) => d.data() as DominicanBankConfig);
       }

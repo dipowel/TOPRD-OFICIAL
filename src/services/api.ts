@@ -302,14 +302,19 @@ export const api = {
     projectedRank: number;
     isInstant: boolean;
   }> {
-    // 1. Try backend API if accessible
+    // 1. Try backend API if accessible (with fast 1.5s timeout)
     try {
       const headers = await getAuthHeaders();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 1500);
+
       const res = await fetch(getEndpointUrl('/api/bids/create'), {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
-      });
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
@@ -325,7 +330,7 @@ export const api = {
         }
       }
     } catch (err: any) {
-      if (err.message && !err.message.includes('fetch') && !err.message.includes('Load failed') && !err.message.includes('NetworkError') && !err.message.includes('Failed')) {
+      if (err.message && !err.message.includes('fetch') && !err.message.includes('abort') && !err.message.includes('Load failed') && !err.message.includes('NetworkError') && !err.message.includes('Failed')) {
         throw err;
       }
       console.warn('Proceeding via resilient cloud & local sync on createBid');
@@ -408,14 +413,10 @@ export const api = {
     payments.unshift(newPayment);
     saveStoredPayments(payments);
 
-    // Save to Firestore for realtime cross-device sync
-    try {
-      await firestoreSync.saveProfile(targetProfile);
-      await firestoreSync.saveBid(newBid);
-      await firestoreSync.savePayment(newPayment);
-    } catch (fsErr) {
-      console.warn('Firestore write notice on createBid:', fsErr);
-    }
+    // Save to Firestore for realtime cross-device sync in background
+    firestoreSync.saveProfile(targetProfile).catch((err) => console.warn('Firestore profile sync error:', err));
+    firestoreSync.saveBid(newBid).catch((err) => console.warn('Firestore bid sync error:', err));
+    firestoreSync.savePayment(newPayment).catch((err) => console.warn('Firestore payment sync error:', err));
 
     // Calculate projected rank assuming approval
     const sorted = [...profiles].sort((a, b) => (b.current_bid_dop || 0) - (a.current_bid_dop || 0));
