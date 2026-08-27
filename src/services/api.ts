@@ -115,15 +115,34 @@ function getStoredRound(): AuctionRoundConfig {
   };
 }
 
-// Base API URL supporting local dev, production full-stack, and decoupled frontend deployments (Vercel)
-const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+// Default Cloud Run backend container hosting PostgreSQL and Express
+const DEFAULT_CLOUD_RUN_BACKEND = 'https://ais-pre-h34qnfjoneudky6pjnjx37-648926601385.us-east1.run.app';
+
+function getApiBaseUrl(): string {
+  if (import.meta.env.VITE_API_URL) {
+    return (import.meta.env.VITE_API_URL as string).replace(/\/$/, '');
+  }
+  // If running in browser on an external host (e.g. Vercel, Netlify, custom domain) that is not Cloud Run and not localhost:
+  if (typeof window !== 'undefined') {
+    const hostname = window.location.hostname;
+    if (
+      hostname.includes('vercel.app') ||
+      hostname.includes('netlify.app') ||
+      (hostname !== 'localhost' && !hostname.includes('run.app') && !hostname.includes('127.0.0.1'))
+    ) {
+      return DEFAULT_CLOUD_RUN_BACKEND;
+    }
+  }
+  return '';
+}
 
 function getEndpointUrl(endpoint: string): string {
   if (endpoint.startsWith('http://') || endpoint.startsWith('https://')) {
     return endpoint;
   }
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  return `${API_BASE_URL}${cleanEndpoint}`;
+  const base = getApiBaseUrl();
+  return `${base}${cleanEndpoint}`;
 }
 
 async function getAuthHeaders(): Promise<HeadersInit> {
@@ -268,8 +287,18 @@ export const api = {
       if (res.ok) {
         const data = await res.json();
         if (data.success) return data;
+      } else {
+        const errJson = await res.json().catch(() => ({}));
+        if (errJson.error) {
+          throw new Error(errJson.error);
+        }
       }
-    } catch (err) {}
+    } catch (err: any) {
+      if (err.message && err.message !== 'Failed to fetch') {
+        throw err;
+      }
+      console.warn('Network issue on createBid, using fallback:', err);
+    }
 
     // Resilient local processing
     const profiles = getStoredProfiles();

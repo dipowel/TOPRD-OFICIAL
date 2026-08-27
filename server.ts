@@ -329,8 +329,8 @@ async function startServer() {
       } = req.body;
 
       const bidAmount = Number(amount_dop);
-      if (isNaN(bidAmount) || bidAmount < 100) {
-        return res.status(400).json({ success: false, error: 'El monto mínimo de puja es RD$100 DOP' });
+      if (isNaN(bidAmount) || bidAmount < 50) {
+        return res.status(400).json({ success: false, error: 'El monto mínimo de puja es RD$50 DOP' });
       }
 
       let profileId = profile_id;
