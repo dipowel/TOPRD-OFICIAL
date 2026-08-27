@@ -115,23 +115,9 @@ function getStoredRound(): AuctionRoundConfig {
   };
 }
 
-// Default Cloud Run backend container hosting PostgreSQL and Express
-const DEFAULT_CLOUD_RUN_BACKEND = 'https://ais-pre-h34qnfjoneudky6pjnjx37-648926601385.us-east1.run.app';
-
 function getApiBaseUrl(): string {
   if (import.meta.env.VITE_API_URL) {
     return (import.meta.env.VITE_API_URL as string).replace(/\/$/, '');
-  }
-  // If running in browser on an external host (e.g. Vercel, Netlify, custom domain) that is not Cloud Run and not localhost:
-  if (typeof window !== 'undefined') {
-    const hostname = window.location.hostname;
-    if (
-      hostname.includes('vercel.app') ||
-      hostname.includes('netlify.app') ||
-      (hostname !== 'localhost' && !hostname.includes('run.app') && !hostname.includes('127.0.0.1'))
-    ) {
-      return DEFAULT_CLOUD_RUN_BACKEND;
-    }
   }
   return '';
 }
@@ -162,6 +148,7 @@ async function getAuthHeaders(): Promise<HeadersInit> {
 
 export const api = {
   async getRankings(category: string = 'all'): Promise<RankingsResponse> {
+    // 1. Try Express backend API
     try {
       const headers = await getAuthHeaders();
       const res = await fetch(getEndpointUrl(`/api/rankings?category=${encodeURIComponent(category)}`), { headers });
@@ -173,12 +160,40 @@ export const api = {
         }
       }
     } catch (err) {
-      console.warn('Network sync notice on getRankings:', err);
+      console.warn('Backend rankings notice:', err);
     }
 
-    // In case of complete network outage, return cached or clean empty list without mock overrides
+    // 2. Try Firestore for multi-device cross-domain sync (Vercel, external devices)
+    try {
+      const fsProfiles = await firestoreSync.fetchProfiles();
+      if (fsProfiles && fsProfiles.length > 0) {
+        saveStoredProfiles(fsProfiles);
+        let filtered = category === 'all' ? fsProfiles : fsProfiles.filter((p) => p.category === category);
+        filtered = filtered.filter((p) => (p.current_bid_dop || 0) > 0);
+        filtered.sort((a, b) => (b.current_bid_dop || 0) - (a.current_bid_dop || 0));
+        filtered = filtered.map((p, idx) => ({ ...p, position: idx + 1 }));
+
+        const highestBid = filtered.length > 0 ? (filtered[0].current_bid_dop || 0) : 0;
+        const minNextBid = highestBid > 0 ? highestBid + 100 : 100;
+
+        return {
+          success: true,
+          category,
+          totalCount: filtered.length,
+          highestBid,
+          minNextBid,
+          round: getStoredRound(),
+          rankings: filtered,
+        };
+      }
+    } catch (fsErr) {
+      console.warn('Firestore fallback on getRankings:', fsErr);
+    }
+
+    // 3. Fallback to local storage cache
     const all = getStoredProfiles();
     let filtered = category === 'all' ? all : all.filter((p) => p.category === category);
+    filtered = filtered.filter((p) => (p.current_bid_dop || 0) > 0);
     filtered.sort((a, b) => (b.current_bid_dop || 0) - (a.current_bid_dop || 0));
     filtered = filtered.map((p, idx) => ({ ...p, position: idx + 1 }));
 
@@ -211,7 +226,17 @@ export const api = {
     } catch (err) {
       console.warn('Error fetching participants from API:', err);
     }
-    return [];
+
+    try {
+      const fsProfiles = await firestoreSync.fetchProfiles();
+      if (fsProfiles && fsProfiles.length > 0) {
+        const filtered = category === 'all' ? fsProfiles : fsProfiles.filter((p) => p.category === category);
+        return filtered.filter((p) => (p.current_bid_dop || 0) > 0);
+      }
+    } catch {}
+
+    const all = getStoredProfiles();
+    return category === 'all' ? all : all.filter((p) => p.category === category);
   },
 
   async getProfile(idOrSlug: string): Promise<{ success: boolean; profile: ParticipantProfile; bidsHistory: BidRecord[] }> {
@@ -225,7 +250,7 @@ export const api = {
 
     const profiles = getStoredProfiles();
     const found = profiles.find((p) => p.id === idOrSlug || p.slug === idOrSlug) || profiles[0];
-    const bids = getStoredBids().filter((b) => b.profile_id === found.id);
+    const bids = getStoredBids().filter((b) => b.profile_id === found?.id);
     return {
       success: true,
       profile: found,
@@ -264,7 +289,7 @@ export const api = {
     };
     profiles.push(newProfile);
     saveStoredProfiles(profiles);
-    firestoreSync.saveProfile(newProfile);
+    await firestoreSync.saveProfile(newProfile);
     return { success: true, profile: newProfile };
   },
 
@@ -277,6 +302,7 @@ export const api = {
     projectedRank: number;
     isInstant: boolean;
   }> {
+    // 1. Try backend API if accessible
     try {
       const headers = await getAuthHeaders();
       const res = await fetch(getEndpointUrl('/api/bids/create'), {
@@ -286,21 +312,26 @@ export const api = {
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.success) return data;
+        if (data.success) {
+          if (data.profile) firestoreSync.saveProfile(data.profile);
+          if (data.bid) firestoreSync.saveBid(data.bid);
+          if (data.payment) firestoreSync.savePayment(data.payment);
+          return data;
+        }
       } else {
         const errJson = await res.json().catch(() => ({}));
-        if (errJson.error) {
+        if (errJson.error && res.status < 500) {
           throw new Error(errJson.error);
         }
       }
     } catch (err: any) {
-      if (err.message && err.message !== 'Failed to fetch') {
+      if (err.message && !err.message.includes('fetch') && !err.message.includes('Load failed') && !err.message.includes('NetworkError') && !err.message.includes('Failed')) {
         throw err;
       }
-      console.warn('Network issue on createBid, using fallback:', err);
+      console.warn('Proceeding via resilient cloud & local sync on createBid');
     }
 
-    // Resilient local processing
+    // 2. Direct Firestore & resilient local processing
     const profiles = getStoredProfiles();
     let targetProfile = payload.profile_id ? profiles.find((p) => p.id === payload.profile_id) : null;
 
@@ -377,10 +408,14 @@ export const api = {
     payments.unshift(newPayment);
     saveStoredPayments(payments);
 
-    // Sync to Firestore
-    firestoreSync.saveProfile(targetProfile);
-    firestoreSync.saveBid(newBid);
-    firestoreSync.savePayment(newPayment);
+    // Save to Firestore for realtime cross-device sync
+    try {
+      await firestoreSync.saveProfile(targetProfile);
+      await firestoreSync.saveBid(newBid);
+      await firestoreSync.savePayment(newPayment);
+    } catch (fsErr) {
+      console.warn('Firestore write notice on createBid:', fsErr);
+    }
 
     // Calculate projected rank assuming approval
     const sorted = [...profiles].sort((a, b) => (b.current_bid_dop || 0) - (a.current_bid_dop || 0));
@@ -539,8 +574,21 @@ export const api = {
     try {
       const headers = await getAuthHeaders();
       const res = await fetch(getEndpointUrl('/api/admin/payments'), { headers });
-      if (res.ok) return await res.json();
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.success && Array.isArray(data.payments)) {
+          return data;
+        }
+      }
     } catch (err) {}
+
+    try {
+      const fsPayments = await firestoreSync.fetchPayments();
+      if (fsPayments && fsPayments.length > 0) {
+        saveStoredPayments(fsPayments);
+        return { success: true, payments: fsPayments };
+      }
+    } catch (fsErr) {}
 
     return { success: true, payments: getStoredPayments() };
   },
@@ -553,7 +601,12 @@ export const api = {
         headers,
         body: JSON.stringify({ admin_notes: adminNotes }),
       });
-      if (res.ok) return await res.json();
+      if (res.ok) {
+        const data = await res.json();
+        if (data.profile) firestoreSync.saveProfile(data.profile);
+        if (data.payment) firestoreSync.savePayment(data.payment);
+        return data;
+      }
     } catch (err) {}
 
     const payments = getStoredPayments();
@@ -563,6 +616,7 @@ export const api = {
       p.verified_at = new Date().toISOString();
       p.admin_notes = adminNotes;
       saveStoredPayments(payments);
+      firestoreSync.updatePaymentStatus(paymentId, 'verified');
     }
     const profiles = getStoredProfiles();
     const prof = profiles.find((x) => x.id === (p ? p.profile_id : '')) || profiles[0];
@@ -609,7 +663,11 @@ export const api = {
         headers,
         body: JSON.stringify({ reason }),
       });
-      if (res.ok) return await res.json();
+      if (res.ok) {
+        const data = await res.json();
+        firestoreSync.updatePaymentStatus(paymentId, 'rejected');
+        return data;
+      }
     } catch (err) {}
 
     const payments = getStoredPayments();
@@ -618,6 +676,7 @@ export const api = {
       p.status = 'rejected';
       p.admin_notes = reason;
       saveStoredPayments(payments);
+      firestoreSync.updatePaymentStatus(paymentId, 'rejected');
     }
     return { success: true, message: 'Pago rechazado', payment: p! };
   },
