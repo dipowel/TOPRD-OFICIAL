@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ParticipantProfile, CategoryId, DominicanBankConfig, PaymentMethodType } from '../types';
 import { CATEGORIES } from '../data/categories';
-import { formatDOP, getClientUserId, saveUserPlacedBidId } from '../utils/helpers';
+import { formatDOP, getClientUserId, saveUserPlacedBidId, compressImageFile } from '../utils/helpers';
 import { api } from '../services/api';
 import confetti from 'canvas-confetti';
 import { 
@@ -251,34 +251,44 @@ export const BidModal: React.FC<BidModalProps> = ({
     setTimeout(() => setCopiedBankId(null), 2000);
   };
 
-  const handleProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       setProfileImageFileName(file.name);
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setImageUrl(reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
+      try {
+        const compressed = await compressImageFile(file, 800, 800, 0.85);
+        setImageUrl(compressed);
+      } catch {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            setImageUrl(reader.result);
+          }
+        };
+        reader.readAsDataURL(file);
+      }
     }
   };
 
-  const handleReceiptFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleReceiptFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
       setReceiptFileSize(`${sizeMb} MB`);
       setReceiptFileName(file.name);
 
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setReceiptDataUrl(reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
+      try {
+        const compressed = await compressImageFile(file, 1200, 1200, 0.8);
+        setReceiptDataUrl(compressed);
+      } catch {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            setReceiptDataUrl(reader.result);
+          }
+        };
+        reader.readAsDataURL(file);
+      }
     }
   };
 
@@ -360,7 +370,11 @@ export const BidModal: React.FC<BidModalProps> = ({
       sounds.playDing();
       onBidPlacedSuccessfully(result);
     } catch (err: any) {
-      setError(err.message || 'Error al registrar el comprobante de transferencia.');
+      let errMsg = err?.message || 'Error al registrar el comprobante de transferencia.';
+      if (errMsg === 'Load failed' || errMsg === 'Failed to fetch') {
+        errMsg = 'No se pudo conectar con el servidor. Verifica tu conexión a internet o intenta nuevamente.';
+      }
+      setError(errMsg);
     } finally {
       setLoading(false);
     }

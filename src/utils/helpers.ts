@@ -68,6 +68,60 @@ export function detectUrlType(url: string): 'instagram' | 'whatsapp' | 'web' | '
 const CLIENT_UID_KEY = 'toprd_client_uid';
 const MY_BIDS_KEY = 'toprd_my_bids_list_v2';
 
+export function compressImageFile(
+  file: File,
+  maxWidth = 1000,
+  maxHeight = 1000,
+  quality = 0.8
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    // If not an image, fallback to standard FileReader
+    if (!file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+
+        if (width > maxWidth || height > maxHeight) {
+          if (width > height) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          } else {
+            width = Math.round((width * maxHeight) / height);
+            height = maxHeight;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(e.target?.result as string);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        // Convert to optimized JPEG data URL
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve(dataUrl);
+      };
+      img.onerror = () => resolve(e.target?.result as string);
+      img.src = e.target?.result as string;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 export function clearAllAppCookiesAndStorage() {
   if (typeof window === 'undefined') return;
   try {
