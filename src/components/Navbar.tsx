@@ -15,10 +15,14 @@ import {
   LogIn, 
   LogOut, 
   ShieldCheck, 
-  UserCheck 
+  UserCheck,
+  CheckCircle2,
+  TrendingUp,
+  Inbox
 } from 'lucide-react';
 import { sounds } from '../utils/audio';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationContext';
 import { TopRDLogo } from './TopRDLogo';
 
 interface NavbarProps {
@@ -46,11 +50,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAuthModal,
   isAdminMode,
   onToggleAdminMode,
-  unreadNotificationsCount,
 }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { currentUser, dbUser, isAdmin, isSuperAdmin, signInWithGoogle, signOut } = useAuth();
+  const { notifications, unreadCount, markAllAsRead } = useNotifications();
+
   const effectiveUser = currentUser ? {
     displayName: currentUser.displayName,
     email: currentUser.email,
@@ -61,26 +66,12 @@ export const Navbar: React.FC<NavbarProps> = ({
     photoUrl: dbUser.photoUrl,
   } : null;
 
-  const notifications = [
-    {
-      id: 1,
-      title: '¡Pica Pollo Express tomó la delantera!',
-      desc: 'Subió a la posición #1 con una puja de RD$ 5,000.',
-      time: 'Hace 3 min',
-    },
-    {
-      id: 2,
-      title: 'Wendy\'s RD aumentó su visibilidad',
-      desc: 'Puja de RD$ 3,000 confirmada y asegurada en el Top 2.',
-      time: 'Hace 15 min',
-    },
-    {
-      id: 3,
-      title: 'Alofoke Media Group en el Top 4',
-      desc: 'La subasta de Influencers está en su punto más caliente.',
-      time: 'Hace 1 hora',
-    },
-  ];
+  const handleToggleNotifications = () => {
+    if (!showNotifications) {
+      markAllAsRead();
+    }
+    setShowNotifications(!showNotifications);
+  };
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-[#070b14]/90 backdrop-blur-xl transition-all">
@@ -181,15 +172,15 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="relative">
             <button
               id="nav-notifications-btn"
-              onClick={() => setShowNotifications(!showNotifications)}
+              onClick={handleToggleNotifications}
               className="relative flex h-10 w-10 items-center justify-center rounded-xl text-slate-300 hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
               title="Notificaciones en vivo"
             >
               <Bell className="h-5 w-5" />
-              {unreadNotificationsCount > 0 && (
+              {unreadCount > 0 && (
                 <span className="absolute top-2 right-2 flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-sm"></span>
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-500 shadow-sm"></span>
                 </span>
               )}
             </button>
@@ -197,29 +188,72 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Notification Dropdown */}
             {showNotifications && (
               <div 
-                className="absolute right-0 mt-2 w-80 rounded-2xl border border-white/15 bg-[#0e1628]/95 backdrop-blur-2xl p-4 shadow-[0_20px_50px_rgba(0,0,0,0.8)] z-50 space-y-3"
+                className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-white/15 bg-[#0e1628]/95 backdrop-blur-2xl p-4 shadow-[0_20px_50px_rgba(0,0,0,0.8)] z-50 space-y-3"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                    Notificaciones en Vivo 🇩🇴
-                  </span>
+                <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                      Notificaciones en Vivo 🇩🇴
+                    </span>
+                    {unreadCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-[10px] font-bold">
+                        {unreadCount} nuevas
+                      </span>
+                    )}
+                  </div>
                   <button 
                     onClick={() => setShowNotifications(false)}
-                    className="text-xs text-slate-400 hover:text-white"
+                    className="text-xs text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
 
-                <div className="space-y-2">
-                  {notifications.map((n) => (
-                    <div key={n.id} className="rounded-xl border border-white/5 bg-white/[0.03] p-2.5 text-xs transition-all hover:bg-white/[0.06]">
-                      <div className="font-bold text-amber-300">{n.title}</div>
-                      <div className="text-slate-300 mt-0.5">{n.desc}</div>
-                      <div className="text-[10px] text-slate-500 mt-1">{n.time}</div>
+                <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+                  {notifications.length === 0 ? (
+                    <div className="py-8 text-center space-y-2">
+                      <Inbox className="h-8 w-8 text-slate-600 mx-auto" />
+                      <p className="text-xs text-slate-400">No hay notificaciones recientes</p>
+                      <p className="text-[10px] text-slate-500">Aquí verás cuando aprueben tus pujas o cuando alguien supere tu puesto.</p>
                     </div>
-                  ))}
+                  ) : (
+                    notifications.map((n) => (
+                      <div 
+                        key={n.id} 
+                        className={`rounded-xl border p-3 text-xs transition-all ${
+                          n.type === 'bid_approved'
+                            ? 'border-emerald-500/30 bg-emerald-950/30 hover:bg-emerald-950/40'
+                            : n.type === 'bid_created'
+                            ? 'border-amber-500/30 bg-amber-950/30 hover:bg-amber-950/40'
+                            : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2">
+                          {n.type === 'bid_approved' ? (
+                            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                          ) : n.type === 'bid_created' ? (
+                            <Sparkles className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <TrendingUp className="h-4 w-4 text-sky-400 shrink-0 mt-0.5" />
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <div className={`font-bold text-[12px] leading-snug ${
+                              n.type === 'bid_approved' ? 'text-emerald-300' : n.type === 'bid_created' ? 'text-amber-300' : 'text-white'
+                            }`}>
+                              {n.title}
+                            </div>
+                            <div className="text-slate-300 text-[11px] mt-0.5 leading-relaxed">
+                              {n.message}
+                            </div>
+                            <div className="text-[9px] text-slate-400 mt-1 font-mono">
+                              {n.created_at ? new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Reciente'}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}

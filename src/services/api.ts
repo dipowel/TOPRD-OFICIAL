@@ -442,6 +442,18 @@ export const api = {
     firestoreSync.saveBid(newBid).catch((err) => console.warn('Firestore bid sync error:', err));
     firestoreSync.savePayment(newPayment).catch((err) => console.warn('Firestore payment sync error:', err));
 
+    // Emit live notification for Admin
+    firestoreSync.saveNotification({
+      id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      type: 'bid_created',
+      title: '¡Nueva puja enviada!',
+      message: `${targetProfile.name} ha enviado una puja de RD$ ${payload.amount_dop.toLocaleString()} por visibilidad.`,
+      is_admin_only: true,
+      profile_name: targetProfile.name,
+      amount_dop: payload.amount_dop,
+      created_at: new Date().toISOString(),
+    }).catch(() => {});
+
     // Calculate projected rank assuming approval
     const sorted = [...profiles].sort((a, b) => (b.current_bid_dop || 0) - (a.current_bid_dop || 0));
     const projectedRank = Math.max(1, sorted.findIndex((p) => p.id === targetProfile!.id) + 1);
@@ -674,6 +686,36 @@ export const api = {
       prof.is_verified = true;
       saveStoredProfiles(profiles);
       firestoreSync.saveProfile(prof);
+
+      // Sort to find new position
+      const sorted = [...profiles].filter((x) => (x.current_bid_dop || 0) > 0).sort((a, b) => (b.current_bid_dop || 0) - (a.current_bid_dop || 0));
+      const pos = Math.max(1, sorted.findIndex((x) => x.id === prof.id) + 1);
+
+      // 1. Notification for user: Bid Approved
+      firestoreSync.saveNotification({
+        id: `notif-approved-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        type: 'bid_approved',
+        title: `¡Tu puja de ${prof.name} fue aprobada! 🇩🇴`,
+        message: `Tu comprobante de RD$ ${p.amount_dop.toLocaleString()} fue verificado. Ahora estás en el puesto #${pos} del Ranking Oficial.`,
+        target_user_id: p.user_id,
+        target_user_email: p.user_email,
+        profile_name: prof.name,
+        amount_dop: p.amount_dop,
+        position: pos,
+        created_at: new Date().toISOString(),
+      }).catch(() => {});
+
+      // 2. Global notification: Ranking update
+      firestoreSync.saveNotification({
+        id: `notif-global-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        type: 'ranking_change',
+        title: `¡${prof.name} subió al Top #${pos}! 🔥`,
+        message: `Aseguró la posición #${pos} en ${prof.category} con una puja de RD$ ${p.amount_dop.toLocaleString()}.`,
+        profile_name: prof.name,
+        amount_dop: p.amount_dop,
+        position: pos,
+        created_at: new Date().toISOString(),
+      }).catch(() => {});
     }
     return { success: true, message: 'Pago verificado y ranking actualizado.', payment: p!, profile: prof };
   },

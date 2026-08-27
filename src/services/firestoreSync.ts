@@ -21,6 +21,8 @@ export const COLLECTIONS = {
   BANKS: 'bank_accounts',
   CONFIG: 'auction_config',
   WINNERS: 'hall_of_fame',
+  NOTIFICATIONS: 'notifications',
+  USERS: 'users',
 };
 
 function getActiveInstances(): Firestore[] {
@@ -251,16 +253,65 @@ export const firestoreSync = {
     for (const db of instances) {
       try {
         const unsub = onSnapshot(collection(db, COLLECTIONS.PROFILES), (snapshot) => {
-          if (!snapshot.empty) {
-            const list = snapshot.docs.map((d) => d.data() as ParticipantProfile);
-            onUpdate(list);
-          }
+          const list = snapshot.docs.map((d) => d.data() as ParticipantProfile);
+          onUpdate(list);
         }, (err) => {
           console.warn('Profiles snapshot listener warning:', err);
         });
         unsubscribers.push(unsub);
       } catch (err) {
         console.warn('Failed to attach profiles snapshot listener:', err);
+      }
+    }
+
+    return () => {
+      unsubscribers.forEach((unsub) => {
+        try { unsub(); } catch {}
+      });
+    };
+  },
+
+  // Save registered user
+  async saveUser(user: any) {
+    for (const db of getActiveInstances()) {
+      try {
+        await setDoc(doc(db, COLLECTIONS.USERS, user.uid || user.email), user, { merge: true });
+      } catch (err) {
+        console.warn('Firestore user save notice:', err);
+      }
+    }
+  },
+
+  // Save new notification
+  async saveNotification(notif: any) {
+    for (const db of getActiveInstances()) {
+      try {
+        await setDoc(doc(db, COLLECTIONS.NOTIFICATIONS, notif.id), notif, { merge: true });
+      } catch (err) {
+        console.warn('Firestore notification save notice:', err);
+      }
+    }
+  },
+
+  // Real-time listener for Notifications
+  subscribeNotifications(onUpdate: (notifications: any[]) => void) {
+    const unsubscribers: (() => void)[] = [];
+    const instances = getActiveInstances();
+
+    for (const db of instances) {
+      try {
+        const unsub = onSnapshot(collection(db, COLLECTIONS.NOTIFICATIONS), (snapshot) => {
+          if (!snapshot.empty) {
+            const list = snapshot.docs.map((d) => d.data());
+            list.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+            onUpdate(list);
+          }
+        }, (err) => {
+          console.warn('Notifications snapshot listener warning:', err);
+        });
+        unsubscribers.push(unsub);
+      } catch (err) {
+        console.warn('Failed to attach notifications snapshot listener:', err);
       }
     }
 

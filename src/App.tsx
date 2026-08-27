@@ -113,9 +113,24 @@ export default function App() {
   const [userBidsCount, setUserBidsCount] = useState<number>(0);
 
   // Server Data
-  const [rankingsData, setRankingsData] = useState<RankingsResponse | null>(null);
+  const [rankingsData, setRankingsData] = useState<RankingsResponse>(() => ({
+    success: true,
+    category: 'all',
+    totalCount: 0,
+    highestBid: 0,
+    minNextBid: 100,
+    round: {
+      roundId: 'round-current',
+      title: 'Subasta de Visibilidad Semanal — Ronda #103',
+      category: 'all',
+      endsAt: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString(),
+      isActive: true,
+      minIncrementDop: 100,
+    },
+    rankings: [],
+  }));
   const [allProfiles, setAllProfiles] = useState<ParticipantProfile[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   // Modals
@@ -193,34 +208,33 @@ export default function App() {
   // Real-time Firestore Profile Subscription (Instantly updates for all users, incognito & cross-device)
   useEffect(() => {
     const unsub = firestoreSync.subscribeProfiles((liveProfiles) => {
-      if (liveProfiles && liveProfiles.length > 0) {
-        setAllProfiles(liveProfiles);
-        let filtered = activeCategory === 'all' ? liveProfiles : liveProfiles.filter((p) => p.category === activeCategory);
-        filtered = filtered.filter((p) => (p.current_bid_dop || 0) > 0);
-        filtered.sort((a, b) => (b.current_bid_dop || 0) - (a.current_bid_dop || 0));
-        filtered = filtered.map((p, idx) => ({ ...p, position: idx + 1 }));
+      const validProfiles = Array.isArray(liveProfiles) ? liveProfiles : [];
+      setAllProfiles(validProfiles);
+      let filtered = activeCategory === 'all' ? validProfiles : validProfiles.filter((p) => p.category === activeCategory);
+      filtered = filtered.filter((p) => (p.current_bid_dop || 0) > 0);
+      filtered.sort((a, b) => (b.current_bid_dop || 0) - (a.current_bid_dop || 0));
+      filtered = filtered.map((p, idx) => ({ ...p, position: idx + 1 }));
 
-        const highestBid = filtered.length > 0 ? (filtered[0].current_bid_dop || 0) : 0;
-        const minNextBid = highestBid > 0 ? highestBid + 100 : 100;
+      const highestBid = filtered.length > 0 ? (filtered[0].current_bid_dop || 0) : 0;
+      const minNextBid = highestBid > 0 ? highestBid + 100 : 100;
 
-        setRankingsData({
-          success: true,
+      setRankingsData({
+        success: true,
+        category: activeCategory,
+        totalCount: filtered.length,
+        highestBid,
+        minNextBid,
+        round: {
+          roundId: 'round-current',
+          title: 'Subasta de Visibilidad Semanal — Ronda #103',
           category: activeCategory,
-          totalCount: filtered.length,
-          highestBid,
-          minNextBid,
-          round: {
-            roundId: 'round-current',
-            title: 'Subasta de Visibilidad Semanal — Ronda #103',
-            category: activeCategory,
-            endsAt: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString(),
-            isActive: true,
-            minIncrementDop: 100,
-          },
-          rankings: filtered,
-        });
-        setLoading(false);
-      }
+          endsAt: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString(),
+          isActive: true,
+          minIncrementDop: 100,
+        },
+        rankings: filtered,
+      });
+      setLoading(false);
     });
 
     return () => unsub();

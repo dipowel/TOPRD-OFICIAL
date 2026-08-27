@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationContext';
 import { api } from '../services/api';
 import { firestoreSync } from '../services/firestoreSync';
 import { PaymentRecord, DominicanBankConfig, AuctionRoundConfig } from '../types';
@@ -31,7 +32,8 @@ import {
   Save,
   RotateCcw,
   Trophy,
-  Calendar
+  Calendar,
+  Bell
 } from 'lucide-react';
 
 interface AdminPageViewProps {
@@ -50,6 +52,8 @@ export const AdminPageView: React.FC<AdminPageViewProps> = ({ onBackToApp }) => 
   const [selectedReceipt, setSelectedReceipt] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [showAdminNotifs, setShowAdminNotifs] = useState(false);
+  const { notifications: adminNotifs, unreadCount: adminUnreadCount, markAllAsRead: markAdminNotifsRead } = useNotifications();
 
   // Bank Editor State
   const [bankModalOpen, setBankModalOpen] = useState(false);
@@ -417,6 +421,70 @@ export const AdminPageView: React.FC<AdminPageViewProps> = ({ onBackToApp }) => 
           <div className="hidden sm:flex items-center gap-2 text-xs text-slate-300">
             <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="font-mono">{currentUser.email}</span>
+          </div>
+
+          {/* Admin Live Notifications Bell */}
+          <div className="relative">
+            <button
+              onClick={() => {
+                if (!showAdminNotifs) markAdminNotifsRead();
+                setShowAdminNotifs(!showAdminNotifs);
+              }}
+              className="relative flex h-8 w-8 items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white transition-colors cursor-pointer"
+              title="Notificaciones en vivo del Admin"
+            >
+              <Bell className="h-4 w-4" />
+              {adminUnreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
+                  <span className="relative inline-flex h-3 w-3 rounded-full bg-amber-500 text-[8px] font-bold text-slate-950 items-center justify-center">
+                    {adminUnreadCount}
+                  </span>
+                </span>
+              )}
+            </button>
+
+            {showAdminNotifs && (
+              <div 
+                className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-white/15 bg-[#0e1628]/95 backdrop-blur-2xl p-4 shadow-[0_20px_50px_rgba(0,0,0,0.8)] z-50 space-y-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                    Alertas Administrativas en Vivo 🔔
+                  </span>
+                  <button 
+                    onClick={() => setShowAdminNotifs(false)}
+                    className="text-xs text-slate-400 hover:text-white p-1 rounded hover:bg-white/10"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                  {adminNotifs.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-6 text-center">No hay alertas recientes</p>
+                  ) : (
+                    adminNotifs.map((n) => (
+                      <div
+                        key={n.id}
+                        className={`rounded-xl border p-2.5 text-xs transition-all ${
+                          n.type === 'bid_created'
+                            ? 'border-amber-500/30 bg-amber-950/30'
+                            : 'border-white/10 bg-white/[0.03]'
+                        }`}
+                      >
+                        <div className="font-bold text-amber-300 text-[11px]">{n.title}</div>
+                        <div className="text-slate-300 text-[11px] mt-0.5">{n.message}</div>
+                        <div className="text-[9px] text-slate-500 mt-1 font-mono">
+                          {n.created_at ? new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Reciente'}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <button

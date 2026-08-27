@@ -11,10 +11,14 @@ import {
   Crown,
   Database,
   CheckCircle2,
-  KeyRound
+  KeyRound,
+  Bell,
+  TrendingUp,
+  Inbox
 } from 'lucide-react';
 import { sounds } from '../utils/audio';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationContext';
 import { TopRDLogo } from './TopRDLogo';
 
 interface UserProfileViewProps {
@@ -33,6 +37,8 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   myBidsCount,
 }) => {
   const { currentUser, dbUser, isAdmin, isSuperAdmin, signInWithGoogle, signOut } = useAuth();
+  const { notifications, unreadCount, markAllAsRead } = useNotifications();
+
   const effectiveUser = currentUser ? {
     displayName: currentUser.displayName,
     email: currentUser.email,
@@ -134,6 +140,75 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Real-time Notifications for User */}
+      <div className="rounded-3xl border border-white/10 bg-[#0c1220] p-5 space-y-3">
+        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-8 rounded-xl bg-amber-400/10 text-amber-400 flex items-center justify-center">
+              <Bell className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-white">Notificaciones en Vivo</h3>
+              <p className="text-[10px] text-slate-400">Actualizaciones instantáneas de tus pujas y posiciones</p>
+            </div>
+          </div>
+          {unreadCount > 0 && (
+            <button
+              onClick={markAllAsRead}
+              className="text-[10px] text-amber-400 hover:text-amber-300 font-bold px-2 py-1 rounded-lg bg-amber-400/10 transition-colors"
+            >
+              Marcar leídas ({unreadCount})
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-2.5">
+          {notifications.length === 0 ? (
+            <div className="py-6 text-center space-y-1.5">
+              <Inbox className="h-6 w-6 text-slate-600 mx-auto" />
+              <p className="text-xs text-slate-400">No hay notificaciones aún</p>
+              <p className="text-[10px] text-slate-500 max-w-xs mx-auto">
+                Cuando el administrador apruebe tu puja o alguien supere tu lugar en el ranking, lo verás aquí en vivo.
+              </p>
+            </div>
+          ) : (
+            notifications.slice(0, 5).map((n) => (
+              <div
+                key={n.id}
+                className={`rounded-2xl border p-3 text-xs transition-all ${
+                  n.type === 'bid_approved'
+                    ? 'border-emerald-500/30 bg-emerald-950/25'
+                    : n.type === 'bid_created'
+                    ? 'border-amber-500/30 bg-amber-950/25'
+                    : 'border-white/10 bg-white/[0.02]'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {n.type === 'bid_approved' ? (
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                  ) : n.type === 'bid_created' ? (
+                    <Sparkles className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                  ) : (
+                    <TrendingUp className="h-4 w-4 text-sky-400 shrink-0 mt-0.5" />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className={`font-bold text-xs ${
+                      n.type === 'bid_approved' ? 'text-emerald-300' : n.type === 'bid_created' ? 'text-amber-300' : 'text-white'
+                    }`}>
+                      {n.title}
+                    </div>
+                    <p className="text-slate-300 text-[11px] mt-0.5 leading-relaxed">{n.message}</p>
+                    <span className="text-[9px] text-slate-500 mt-1 block font-mono">
+                      {n.created_at ? new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Reciente'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
       </div>
 
       {/* Cloud SQL Status Banner */}
